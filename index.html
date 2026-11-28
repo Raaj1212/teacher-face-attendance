@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Brahmadev Public School - Smart Face Attendance Kiosk</title>
+  <title>Brahmadev Public School - Smart Face Attendance Kiosk (Human.js)</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script id="faceapi-script" src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+  <script id="human-script" src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
   <style>
     body {
       background: #0b1120;
@@ -30,16 +30,17 @@
       object-position: center center;
       transition: transform 0.1s ease;
     }
-    canvas {
+    canvas#overlay {
       position: absolute;
       top: 0;
       left: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
+      z-index: 8;
     }
 
-    /* Compact Popup / Slim Mode: Hide school header, compact camera frame, minimize extra space */
+    /* Compact Popup / Slim Mode */
     body.popup-mode {
       padding: 4px !important;
       min-height: 100vh !important;
@@ -160,17 +161,17 @@
   <!-- Scanner Area -->
   <main class="flex flex-col items-center justify-center relative w-full max-w-sm flex-grow my-2">
     <div id="loading-box" class="text-sky-300 font-medium text-xs mb-2 text-center">
-      AI Face Models Loading...
+      Human AI Models Loading...
     </div>
 
-    <div class="cam-frame relative w-[220px] h-[185px] bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500 transition-transform duration-150">
+    <div id="cam-frame" class="cam-frame relative w-[250px] h-[210px] bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500 transition-transform duration-150">
       <video id="webcam" autoplay muted playsinline></video>
       <canvas id="overlay"></canvas>
 
       <!-- Top Lens Guide & Live Scan Pulse Inside Frame -->
       <div class="absolute top-1.5 inset-x-1.5 z-10 pointer-events-none flex justify-center">
         <span id="live-scan-pill" class="bg-slate-950/80 text-sky-200 border border-sky-500/40 px-2 py-0.5 rounded-full text-[9px] font-medium">
-          ● Scanning 2x/sec
+          ● Live Focus Scan
         </span>
       </div>
 
@@ -183,7 +184,7 @@
 
     <!-- Dedicated Live Teacher Name Strip in Popup Mode -->
     <div id="popup-live-name-strip" class="hidden">
-      ● Live Scan (2x/sec) — Ready
+      ● Live Focus Scan — Ready
     </div>
 
     <!-- Foldable Wrap -->
@@ -281,12 +282,12 @@
   <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-cyan-600/70 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
       <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
-        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment</h2>
+        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment (Human AI)</h2>
         <button onclick="closeTeacherEnrollModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
       </div>
 
       <p class="text-xs text-slate-400 mb-3">
-        टीचर चुनें और अपने मोबाइल/डिवाइस कैमरे या गैलरी से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन फ़ोटो अटैच करके सेव करें।
+        टीचर चुनें और अपने मोबाइल/डिवाइस कैमरे या गैलरी से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन साफ़ फ़ोटो अटैच करके सेव करें।
       </p>
 
       <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
@@ -298,71 +299,30 @@
         <option value="">-- Loading teachers --</option>
       </select>
 
-      <input
-        id="quick-file-front"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        class="hidden"
-        onchange="handleQuickPhotoAttach('front', this)"
-      >
-      <input
-        id="quick-file-left"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        class="hidden"
-        onchange="handleQuickPhotoAttach('left', this)"
-      >
-      <input
-        id="quick-file-right"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        class="hidden"
-        onchange="handleQuickPhotoAttach('right', this)"
-      >
+      <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
+      <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
+      <input id="quick-file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('right', this)">
 
       <div class="grid grid-cols-3 gap-2 mb-3">
-        <button
-          id="quick-btn-front"
-          type="button"
-          onclick="triggerQuickPhotoAttach('quick-file-front')"
-          class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-        >
+        <button id="quick-btn-front" type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
           1. Front Photo<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Attach</span>
         </button>
-        <button
-          id="quick-btn-left"
-          type="button"
-          onclick="triggerQuickPhotoAttach('quick-file-left')"
-          class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-        >
+        <button id="quick-btn-left" type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
           2. Left Photo<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Attach</span>
         </button>
-        <button
-          id="quick-btn-right"
-          type="button"
-          onclick="triggerQuickPhotoAttach('quick-file-right')"
-          class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-        >
+        <button id="quick-btn-right" type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
           3. Right Photo<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Attach</span>
         </button>
       </div>
 
-      <button
-        id="quick-btn-save-3-samples"
-        type="button"
-        onclick="saveQuickThreeFaceSamples()"
-        class="w-full bg-cyan-600 hover:bg-cyan-700 text-white py-2.5 rounded-lg text-xs font-semibold"
-      >
+      <button id="quick-btn-save-3-samples" type="button" onclick="saveQuickThreeFaceSamples()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white py-2.5 rounded-lg text-xs font-semibold">
         Save All 3 Photos (Front + Left + Right)
       </button>
       <p id="quick-enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
     </div>
   </div>
 
-  <!-- Custom Temp 4-Digit PIN Modal (With Request PIN Button) -->
+  <!-- Custom Temp 4-Digit PIN Modal -->
   <div id="temp-pin-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-emerald-600/70 w-full max-w-xs p-5 rounded-2xl shadow-2xl">
       <div class="flex justify-between items-center mb-2 border-b border-slate-800 pb-2">
@@ -372,30 +332,10 @@
       <p class="text-xs text-slate-300 mb-3">
         Enter 4-Digit Temporary Universal PIN, or tap <b>Request PIN</b> to generate and save a new PIN in Google Sheet.
       </p>
-      <input
-        id="temp-pin-input"
-        type="tel"
-        inputmode="numeric"
-        maxlength="4"
-        placeholder="4-Digit PIN (e.g. 4829)"
-        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-center text-base font-bold tracking-widest text-white mb-3"
-      >
+      <input id="temp-pin-input" type="tel" inputmode="numeric" maxlength="4" placeholder="4-Digit PIN (e.g. 4829)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-center text-base font-bold tracking-widest text-white mb-3">
       <div class="grid grid-cols-2 gap-2 mb-2">
-        <button
-          type="button"
-          onclick="requestNewTempPinToSheet()"
-          class="bg-amber-600 hover:bg-amber-700 text-white py-2 rounded-lg text-xs font-semibold"
-        >
-          Request PIN
-        </button>
-        <button
-          id="btn-activate-temp-pin"
-          type="button"
-          onclick="submitTempUniversalPin()"
-          class="bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold"
-        >
-          Activate (12h)
-        </button>
+        <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white py-2 rounded-lg text-xs font-semibold">Request PIN</button>
+        <button id="btn-activate-temp-pin" type="button" onclick="submitTempUniversalPin()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold">Activate (12h)</button>
       </div>
       <p id="temp-pin-modal-msg" class="text-[11px] text-center text-amber-300 mt-1.5"></p>
     </div>
@@ -413,97 +353,44 @@
       <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-indigo-300">Pinned Mode, Position &amp; Size</h3>
-          <button
-            type="button"
-            onclick="resetSavedWindowPlacement()"
-            class="text-[11px] text-rose-300 underline"
-          >
-            Reset Default
-          </button>
+          <button type="button" onclick="resetSavedWindowPlacement()" class="text-[11px] text-rose-300 underline">Reset Default</button>
         </div>
-        <p id="admin-win-pos-info" class="text-[11px] text-slate-300 mb-2">
-          Small (276×353)
-        </p>
-        <button
-          type="button"
-          onclick="saveCurrentWindowPlacement(true, false)"
-          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold"
-        >
+        <p id="admin-win-pos-info" class="text-[11px] text-slate-300 mb-2">Small (276×353)</p>
+        <button type="button" onclick="saveCurrentWindowPlacement(true, false)" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">
           📌 Pin Current Mode, Position &amp; Size
         </button>
       </div>
 
-      <!-- Temp Universal Timer (Hours & Minutes + Live Countdown Clock) -->
+      <!-- Temp Universal Timer -->
       <div class="mb-4 bg-indigo-950/40 p-3.5 rounded-xl border border-indigo-500/60">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-indigo-300">Temp Universal Time (Hours / Minutes)</h3>
-          <span id="admin-live-countdown" class="text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40">
-            --:--:--
-          </span>
+          <span id="admin-live-countdown" class="text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40">--:--:--</span>
         </div>
-        <p class="text-[11px] text-slate-300 mb-2.5">
-          जितने घंटे या मिनट सेट करेंगे, पिन से Universal एक्टिव होने पर उतने समय की उल्टी गिनती (Back Counting) शुरू हो जाएगी।
-        </p>
+        <p class="text-[11px] text-slate-300 mb-2.5">जितने घंटे या मिनट सेट करेंगे, पिन से Universal एक्टिव होने पर उतने समय की उल्टी गिनती शुरू हो जाएगी।</p>
         <div class="grid grid-cols-2 gap-2 mb-2">
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Hours (घंटे)</label>
-            <input
-              id="temp-hours-input"
-              type="number"
-              min="0"
-              max="168"
-              step="1"
-              value="12"
-              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-            >
+            <input id="temp-hours-input" type="number" min="0" max="168" step="1" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
           </div>
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Minutes (मिनट)</label>
-            <input
-              id="temp-minutes-input"
-              type="number"
-              min="0"
-              max="59"
-              step="1"
-              value="0"
-              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-            >
+            <input id="temp-minutes-input" type="number" min="0" max="59" step="1" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick="saveTempUniversalDuration()"
-            class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold"
-          >
-            Save Time
-          </button>
-          <button
-            type="button"
-            onclick="stopTempUniversalNow()"
-            class="bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-3 py-2 rounded-lg text-xs font-semibold"
-          >
-            Stop Now
-          </button>
+          <button type="button" onclick="saveTempUniversalDuration()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">Save Time</button>
+          <button type="button" onclick="stopTempUniversalNow()" class="bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-3 py-2 rounded-lg text-xs font-semibold">Stop Now</button>
         </div>
         <p id="temp-duration-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
 
-      <!-- Current 4-Digit Temporary Universal PIN Viewer (Saved in Google Sheet) -->
+      <!-- Current 4-Digit Temp Universal PIN Viewer -->
       <div class="mb-4 bg-emerald-950/40 p-3.5 rounded-xl border border-emerald-600/60">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-emerald-300">Temp Universal PIN (Sheet Synced)</h3>
-          <button
-            type="button"
-            onclick="requestNewTempPinToSheet()"
-            class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold"
-          >
-            Request PIN
-          </button>
+          <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold">Request PIN</button>
         </div>
-        <p class="text-[11px] text-slate-300 mb-2">
-          Request PIN दबाने पर नया 4-डिजिट पिन शीट में सेव होता है। अपने फ़ोन में <b>Sync Sheet</b> दबाकर यहाँ Admin खोलने पर पिन दिख जाएगा।
-        </p>
         <div class="flex items-center justify-between bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2">
           <div>
             <span class="text-[10px] text-slate-400 block">Active 4-Digit PIN (From Sheet):</span>
@@ -511,13 +398,7 @@
           </div>
           <div class="text-right">
             <span id="admin-temp-pin-expiry" class="text-[10px] text-amber-300 block">Syncing...</span>
-            <button
-              type="button"
-              onclick="syncSheetNow()"
-              class="text-[10px] text-sky-400 underline mt-0.5"
-            >
-              Sync Sheet Now
-            </button>
+            <button type="button" onclick="syncSheetNow()" class="text-[10px] text-sky-400 underline mt-0.5">Sync Sheet Now</button>
           </div>
         </div>
       </div>
@@ -527,36 +408,13 @@
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-sky-300">Same-Teacher Punch Delay (Seconds)</h3>
           <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer select-none">
-            <input
-              id="punch-delay-enabled"
-              type="checkbox"
-              checked
-              onchange="togglePunchDelayCheckbox(this.checked)"
-              class="w-4 h-4 accent-sky-500 rounded"
-            >
+            <input id="punch-delay-enabled" type="checkbox" checked onchange="togglePunchDelayCheckbox(this.checked)" class="w-4 h-4 accent-sky-500 rounded">
             <span>Enable Delay</span>
           </label>
         </div>
-        <p class="text-xs text-slate-400 mb-2">
-          उसी टीचर का अगला पंच इतने सेकंड बाद ही लगेगा (दूसरे टीचर तुरंत लगा सकते हैं)। <b>0</b> या अनटिक करने पर डिले बंद हो जाएगा।
-        </p>
         <div class="flex items-center gap-2">
-          <input
-            id="punch-delay-input"
-            type="number"
-            min="0"
-            max="3600"
-            step="1"
-            value="3"
-            placeholder="Seconds (e.g. 3 or 0)"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-          >
-          <button
-            onclick="savePunchDelaySetting()"
-            class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
-          >
-            Save Delay
-          </button>
+          <input id="punch-delay-input" type="number" min="0" max="3600" step="1" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          <button onclick="savePunchDelaySetting()" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Delay</button>
         </div>
         <p id="punch-delay-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
@@ -564,26 +422,9 @@
       <!-- GPS Radius Settings -->
       <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
         <h3 class="text-sm font-semibold text-amber-400 mb-1">GPS Radius Setting (Meters)</h3>
-        <p class="text-xs text-slate-400 mb-2">
-          Set allowed campus boundary radius in meters (default: 30m).
-        </p>
         <div class="flex items-center gap-2">
-          <input
-            id="gps-radius-input"
-            type="number"
-            min="5"
-            max="5000"
-            step="1"
-            value="30"
-            placeholder="Meters (e.g. 30)"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-          >
-          <button
-            onclick="saveGpsRadius()"
-            class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
-          >
-            Save Meters
-          </button>
+          <input id="gps-radius-input" type="number" min="5" max="5000" step="1" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          <button onclick="saveGpsRadius()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Meters</button>
         </div>
         <p id="gps-radius-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
@@ -591,29 +432,9 @@
       <!-- Universal Binding & Device GPS Bypass List -->
       <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
         <h3 class="text-sm font-semibold text-emerald-400 mb-1">Permanent Universal Kiosk Binding &amp; GPS Control</h3>
-        <p class="text-xs text-slate-400 mb-2.5">
-          Universal डिवाइस में GPS डिफ़ॉल्ट रूप से <b>बायपास (No GPS)</b> रहता है। ज़रूरत हो तो <b>GPS</b> टिक करें, या किसी डिवाइस को हटाने के लिए <b>Delete</b> दबाएँ।
-        </p>
-        <input
-          id="universal-label-input"
-          type="text"
-          placeholder="Device Label (e.g. Office / Gate Kiosk)"
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2"
-        >
-        <input
-          id="universal-pin-input"
-          type="password"
-          value="bps1234"
-          placeholder="Universal PIN (bps1234)"
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2"
-        >
-        <button
-          onclick="bindUniversalDevice()"
-          class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold mb-3"
-        >
-          Bind as Permanent Universal Device (No GPS)
-        </button>
-
+        <input id="universal-label-input" type="text" placeholder="Device Label (e.g. Office / Gate Kiosk)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
+        <input id="universal-pin-input" type="password" value="bps1234" placeholder="Universal PIN (bps1234)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
+        <button onclick="bindUniversalDevice()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold mb-3">Bind as Permanent Universal Device (No GPS)</button>
         <div class="border-t border-slate-700 pt-2.5">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-semibold text-sky-300">Universal Devices List</span>
@@ -625,80 +446,31 @@
         </div>
       </div>
 
-      <!-- Face Enrollment by Attaching 3 Photos -->
+      <!-- Face Enrollment inside Admin -->
       <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
         <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face (Attach 3 Photos)</h3>
-        <p class="text-xs text-slate-400 mb-3">
-          Tap each button to open your phone's camera or gallery and attach <b>Front</b>, <b>Slight Left</b>, and <b>Slight Right</b> photos.
-        </p>
-
         <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
-        <select
-          id="enroll-teacher-select"
-          onchange="resetCapturedSamples()"
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3"
-        >
+        <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3">
           <option value="">-- Loading teachers --</option>
         </select>
 
-        <input
-          id="file-front"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          class="hidden"
-          onchange="handlePhotoAttach('front', this)"
-        >
-        <input
-          id="file-left"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          class="hidden"
-          onchange="handlePhotoAttach('left', this)"
-        >
-        <input
-          id="file-right"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          class="hidden"
-          onchange="handlePhotoAttach('right', this)"
-        >
+        <input id="file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('front', this)">
+        <input id="file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('left', this)">
+        <input id="file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('right', this)">
 
         <div class="grid grid-cols-3 gap-2 mb-3">
-          <button
-            id="btn-attach-front"
-            type="button"
-            onclick="triggerPhotoAttach('file-front')"
-            class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-          >
+          <button id="btn-attach-front" type="button" onclick="triggerPhotoAttach('file-front')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
             1. Front Photo<br><span id="badge-front" class="text-[10px] text-amber-300">Attach</span>
           </button>
-          <button
-            id="btn-attach-left"
-            type="button"
-            onclick="triggerPhotoAttach('file-left')"
-            class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-          >
+          <button id="btn-attach-left" type="button" onclick="triggerPhotoAttach('file-left')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
             2. Left Photo<br><span id="badge-left" class="text-[10px] text-amber-300">Attach</span>
           </button>
-          <button
-            id="btn-attach-right"
-            type="button"
-            onclick="triggerPhotoAttach('file-right')"
-            class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-          >
+          <button id="btn-attach-right" type="button" onclick="triggerPhotoAttach('file-right')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
             3. Right Photo<br><span id="badge-right" class="text-[10px] text-amber-300">Attach</span>
           </button>
         </div>
 
-        <button
-          id="btn-save-3-samples"
-          type="button"
-          onclick="saveAllThreeFaceSamples()"
-          class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-semibold"
-        >
+        <button id="btn-save-3-samples" type="button" onclick="saveAllThreeFaceSamples()" class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-semibold">
           Save All 3 Photos (Front + Left + Right)
         </button>
         <p id="enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
@@ -707,7 +479,7 @@
   </div>
 
   <footer class="w-full text-center pb-1 text-[11px] text-slate-500 border-t border-slate-800 pt-2">
-    Brahmadev Public School • Full-Frame Portrait Face Kiosk
+    Brahmadev Public School • Human.js 1024-Point AI Face Kiosk
   </footer>
 
   <script>
@@ -719,22 +491,21 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Auto aspect-ratio canvas + balanced threshold + strict anti-mismatch margin & 2-frame lock
-    const TURBO_DETECTOR_OPTIONS = () => new faceapi.TinyFaceDetectorOptions({
-      inputSize: 224,
-      scoreThreshold: 0.48
-    });
-    const MATCH_THRESHOLD = 0.46;
-    const MEAN_MATCH_THRESHOLD = 0.47;
-    const MIN_MARGIN_BETWEEN_TEACHERS = 0.08;
+    // Human.js 1024-point Cosine Similarity Thresholds (Higher = Stricter)
+    const HUMAN_EMBEDDING_LENGTH = 1024;
+    const SIMILARITY_THRESHOLD = 0.62;
+    const MEAN_SIMILARITY_THRESHOLD = 0.60;
+    const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
     const REQUIRED_CONSECUTIVE_MATCHES = 2;
-    const TURBO_CANVAS_MAX_DIM = 480;
     const AUTO_SYNC_INTERVAL_MS = 120000;
-    const SCAN_INTERVAL_MS = 500;
+    const SCAN_INTERVAL_MS = 450;
     const STATUS_RESET_AFTER_MS = 3000;
     const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
 
     const video = document.getElementById("webcam");
+    const overlayCanvas = document.getElementById("overlay");
+    const overlayCtx = overlayCanvas.getContext("2d");
+    const camFrame = document.getElementById("cam-frame");
     const statusText = document.getElementById("status-text");
     const frameOverlayStatus = document.getElementById("frame-overlay-status");
     const popupNameStrip = document.getElementById("popup-live-name-strip");
@@ -742,11 +513,7 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    const turboCanvas = document.createElement("canvas");
-    turboCanvas.width = 480;
-    turboCanvas.height = 360;
-    const turboCtx = turboCanvas.getContext("2d", { willReadFrequently: true });
-
+    let human = null;
     let isModelLoaded = false;
     let isModelLoading = false;
     let registeredTeachers = [];
@@ -768,24 +535,10 @@
     let syncedTempPinExpires = 0;
     let availableVoices = [];
     let lastSpokenPunchKey = "";
-    let candidateStreak = {
-      deviceId: null,
-      count: 0,
-      lastSeenAt: 0
-    };
+    let candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
 
-    let capturedSlots = {
-      front: null,
-      left: null,
-      right: null
-    };
-
-    let quickCapturedSlots = {
-      front: null,
-      left: null,
-      right: null
-    };
-
+    let capturedSlots = { front: null, left: null, right: null };
+    let quickCapturedSlots = { front: null, left: null, right: null };
     let cachedCoords = null;
     let cachedCoordsTime = 0;
 
@@ -793,105 +546,136 @@
       candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
     }
 
-    function syncTurboCanvasAspectRatio() {
-      const vw = video.videoWidth || 480;
-      const vh = video.videoHeight || 360;
-      const scale = Math.min(1, TURBO_CANVAS_MAX_DIM / Math.max(vw, vh));
-      const targetW = Math.max(160, Math.round(vw * scale));
-      const targetH = Math.max(160, Math.round(vh * scale));
-      if (turboCanvas.width !== targetW || turboCanvas.height !== targetH) {
-        turboCanvas.width = targetW;
-        turboCanvas.height = targetH;
+    function clearOverlayBox() {
+      if (!overlayCanvas || !overlayCtx) return;
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
+
+    function drawLiveFocusBox(faceBox, label, colorHex) {
+      if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
+      const cw = camFrame.clientWidth || 250;
+      const ch = camFrame.clientHeight || 210;
+      if (overlayCanvas.width !== cw || overlayCanvas.height !== ch) {
+        overlayCanvas.width = cw;
+        overlayCanvas.height = ch;
       }
+      overlayCtx.clearRect(0, 0, cw, ch);
+      if (!faceBox || faceBox.length < 4) return;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = Math.max(cw / vw, ch / vh);
+      const renderedW = vw * scale;
+      const renderedH = vh * scale;
+      const offsetX = (cw - renderedW) / 2;
+      const offsetY = (ch - renderedH) / 2;
+
+      let [bx, by, bw, bh] = faceBox;
+      let x = bx * scale + offsetX;
+      const y = by * scale + offsetY;
+      const w = bw * scale;
+      const h = bh * scale;
+
+      // Mirror X coordinate for front camera so box matches mirrored video
+      if (useFrontCamera) {
+        x = cw - (x + w);
+      }
+
+      // Draw corner-styled focus brackets
+      const cornerLen = Math.min(22, w * 0.25, h * 0.25);
+      overlayCtx.strokeStyle = colorHex || "#38bdf8";
+      overlayCtx.lineWidth = 3;
+      overlayCtx.lineCap = "round";
+
+      // Subtle full rectangle
+      overlayCtx.save();
+      overlayCtx.globalAlpha = 0.28;
+      overlayCtx.strokeRect(x, y, w, h);
+      overlayCtx.restore();
+
+      // 4 bright focus corners
+      overlayCtx.beginPath();
+      // Top-left
+      overlayCtx.moveTo(x, y + cornerLen); overlayCtx.lineTo(x, y); overlayCtx.lineTo(x + cornerLen, y);
+      // Top-right
+      overlayCtx.moveTo(x + w - cornerLen, y); overlayCtx.lineTo(x + w, y); overlayCtx.lineTo(x + w, y + cornerLen);
+      // Bottom-right
+      overlayCtx.moveTo(x + w, y + h - cornerLen); overlayCtx.lineTo(x + w, y + h); overlayCtx.lineTo(x + w - cornerLen, y + h);
+      // Bottom-left
+      overlayCtx.moveTo(x + cornerLen, y + h); overlayCtx.lineTo(x, y + h); overlayCtx.lineTo(x, y + h - cornerLen);
+      overlayCtx.stroke();
+
+      if (label) {
+        overlayCtx.font = "bold 11px Segoe UI, Arial, sans-serif";
+        const textW = overlayCtx.measureText(label).width;
+        const padX = 6;
+        const boxY = Math.max(4, y - 22);
+        overlayCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        overlayCtx.fillRect(x, boxY, textW + padX * 2, 18);
+        overlayCtx.fillStyle = colorHex || "#38bdf8";
+        overlayCtx.fillText(label, x + padX, boxY + 13);
+      }
+    }
+
+    function cosineSimilarity(a, b) {
+      if (!a || !b || a.length !== b.length) return 0;
+      if (human && human.match && typeof human.match.similarity === "function") {
+        return human.match.similarity(a, b);
+      }
+      let dot = 0, normA = 0, normB = 0;
+      for (let i = 0; i < a.length; i++) {
+        dot += a[i] * b[i];
+        normA += a[i] * a[i];
+        normB += b[i] * b[i];
+      }
+      const denom = Math.sqrt(normA) * Math.sqrt(normB);
+      return denom > 0 ? dot / denom : 0;
     }
 
     function refreshAvailableVoices() {
       if (!("speechSynthesis" in window)) return [];
-      try {
-        availableVoices = window.speechSynthesis.getVoices() || [];
-      } catch (e) {
-        availableVoices = [];
-      }
+      try { availableVoices = window.speechSynthesis.getVoices() || []; } catch (e) { availableVoices = []; }
       return availableVoices;
     }
 
     function pickIndianFemaleHindiVoice() {
       const voices = refreshAvailableVoices();
       if (!voices.length) return null;
-
       const isHindiLang = v => {
         const lang = String(v.lang || "").toLowerCase();
         return lang === "hi-in" || lang.startsWith("hi-") || lang === "hi";
       };
-
       const isFemaleName = v => {
         const name = String(v.name || "").toLowerCase();
-        return (
-          name.includes("female") ||
-          name.includes("woman") ||
-          name.includes("girl") ||
-          name.includes("lekha") ||
-          name.includes("swara") ||
-          name.includes("heera") ||
-          name.includes("kalpana") ||
-          name.includes("aditi") ||
-          name.includes("neerja") ||
-          name.includes("priya")
-        );
+        return ["female", "woman", "girl", "lekha", "swara", "heera", "kalpana", "aditi", "neerja", "priya"].some(k => name.includes(k));
       };
-
       const isMaleName = v => {
         const name = String(v.name || "").toLowerCase();
-        return (
-          name.includes("male") ||
-          name.includes("rishi") ||
-          name.includes("prabhat") ||
-          name.includes("hemant") ||
-          name.includes("madhur")
-        );
+        return ["male", "rishi", "prabhat", "hemant", "madhur"].some(k => name.includes(k));
       };
-
-      const hiInFemale = voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && isFemaleName(v));
-      if (hiInFemale) return hiInFemale;
-
-      const anyHindiFemale = voices.find(v => isHindiLang(v) && isFemaleName(v));
-      if (anyHindiFemale) return anyHindiFemale;
-
-      const hiInNonMale = voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && !isMaleName(v));
-      if (hiInNonMale) return hiInNonMale;
-
-      const anyHindi = voices.find(v => isHindiLang(v));
-      if (anyHindi) return anyHindi;
-
-      return null;
+      return (
+        voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && isFemaleName(v)) ||
+        voices.find(v => isHindiLang(v) && isFemaleName(v)) ||
+        voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && !isMaleName(v)) ||
+        voices.find(v => isHindiLang(v)) ||
+        null
+      );
     }
 
     if ("speechSynthesis" in window) {
       refreshAvailableVoices();
-      window.speechSynthesis.onvoiceschanged = () => {
-        refreshAvailableVoices();
-      };
-    }
-
-    function cleanFullNameForSpeech(fullName) {
-      if (!fullName) return "";
-      return String(fullName).replace(/\s+/g, " ").trim();
+      window.speechSynthesis.onvoiceschanged = () => refreshAvailableVoices();
     }
 
     function speakFullNameSmoothly(fullName, punchUniqueKey) {
       if (!("speechSynthesis" in window)) return;
-      const cleanName = cleanFullNameForSpeech(fullName);
+      const cleanName = String(fullName || "").replace(/\s+/g, " ").trim();
       if (!cleanName) return;
-
       if (punchUniqueKey) {
         if (lastSpokenPunchKey === punchUniqueKey) return;
         lastSpokenPunchKey = punchUniqueKey;
       }
-
-      try {
-        window.speechSynthesis.cancel();
-      } catch (e) {}
-
+      try { window.speechSynthesis.cancel(); } catch (e) {}
       setTimeout(() => {
         try {
           const utter = new SpeechSynthesisUtterance(cleanName);
@@ -899,12 +683,8 @@
           utter.rate = 0.92;
           utter.pitch = 1.06;
           utter.volume = 1.0;
-
           const femaleHindiVoice = pickIndianFemaleHindiVoice();
-          if (femaleHindiVoice) {
-            utter.voice = femaleHindiVoice;
-          }
-
+          if (femaleHindiVoice) utter.voice = femaleHindiVoice;
           window.speechSynthesis.speak(utter);
         } catch (e) {}
       }, 120);
@@ -921,13 +701,11 @@
         let html = '<option value="">-- Select Teacher --</option>';
         registeredTeachers.forEach(t => {
           const count = parseDescriptorsList(t.faceDescriptor).length;
-          const badge = count > 0 ? ` [${count} Sample${count > 1 ? "s" : ""}]` : " [No Face]";
+          const badge = count > 0 ? ` [${count} Human AI Sample${count > 1 ? "s" : ""}]` : " [Re-Enroll Needed]";
           html += `<option value="${escapeAttr(t.deviceId)}">${escapeHtml(t.name)} (ID: ${escapeHtml(t.deviceId)})${badge}</option>`;
         });
         select.innerHTML = html;
-        if (previousSelected) {
-          select.value = previousSelected;
-        }
+        if (previousSelected) select.value = previousSelected;
       });
     }
 
@@ -951,25 +729,22 @@
       const el = document.getElementById("quick-enroll-status");
       if (!el) return;
       el.innerText = msg;
-      if (tone === "success") {
-        el.className = "text-center text-xs font-semibold mt-2 text-emerald-400";
-      } else if (tone === "error") {
-        el.className = "text-center text-xs font-semibold mt-2 text-red-400";
-      } else {
-        el.className = "text-center text-xs font-semibold mt-2 text-amber-300";
-      }
+      el.className = tone === "success"
+        ? "text-center text-xs font-semibold mt-2 text-emerald-400"
+        : tone === "error"
+          ? "text-center text-xs font-semibold mt-2 text-red-400"
+          : "text-center text-xs font-semibold mt-2 text-amber-300";
     }
 
     function updateQuickAngleBadges() {
-      const map = [
+      [
         { key: "front", id: "quick-badge-front", btnId: "quick-btn-front" },
         { key: "left", id: "quick-badge-left", btnId: "quick-btn-left" },
         { key: "right", id: "quick-badge-right", btnId: "quick-btn-right" }
-      ];
-      map.forEach(item => {
+      ].forEach(item => {
         const badge = document.getElementById(item.id);
         const btn = document.getElementById(item.btnId);
-        const done = Array.isArray(quickCapturedSlots[item.key]) && quickCapturedSlots[item.key].length === 128;
+        const done = Array.isArray(quickCapturedSlots[item.key]) && quickCapturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
         if (badge) {
           badge.innerText = done ? "✓ Done" : "Attach";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
@@ -994,49 +769,36 @@
 
     function triggerQuickPhotoAttach(inputId) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
-      if (!teacherId) {
-        setQuickEnrollStatusText("Please select a teacher first.", "error");
-        return;
-      }
-      if (!isModelLoaded || typeof faceapi === "undefined") {
-        setQuickEnrollStatusText("Wait for AI models to finish loading...", "neutral");
-        return;
-      }
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
       const inp = document.getElementById(inputId);
-      if (inp) {
-        inp.value = "";
-        inp.click();
+      if (inp) { inp.value = ""; inp.click(); }
+    }
+
+    async function extractHumanEmbeddingFromFile(file) {
+      const img = await loadFileAsImage(file);
+      const res = await human.detect(img);
+      const face = res && res.face && res.face[0];
+      if (!face || !face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
+        return null;
       }
+      return Array.from(face.embedding);
     }
 
     async function handleQuickPhotoAttach(angleKey, inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (!file) return;
-
-      const labelMap = {
-        front: "Front Photo",
-        left: "Left Photo",
-        right: "Right Photo"
-      };
-      const photoLabel = labelMap[angleKey] || angleKey;
-
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
       updateQuickAngleBadges();
       setQuickEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
-
       try {
-        const img = await loadFileAsImage(file);
-        const detection = await faceapi
-          .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.48 }))
-          .withFaceLandmarks()
-          .withFaceDescriptor();
-
-        if (!detection || !detection.descriptor || detection.descriptor.length !== 128) {
+        const embedding = await extractHumanEmbeddingFromFile(file);
+        if (!embedding) {
           setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
           return;
         }
-
-        quickCapturedSlots[angleKey] = Array.from(detection.descriptor);
+        quickCapturedSlots[angleKey] = embedding;
         updateQuickAngleBadges();
         setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
       } catch (err) {
@@ -1046,31 +808,17 @@
 
     function saveQuickThreeFaceSamples() {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
-      if (!teacherId) {
-        setQuickEnrollStatusText("Please select a teacher first.", "error");
-        return;
-      }
-
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [quickCapturedSlots.front, quickCapturedSlots.left, quickCapturedSlots.right];
-      const allThreeValid =
-        samples.length === 3 &&
-        samples.every(s => Array.isArray(s) && s.length === 128);
-
-      if (!allThreeValid) {
+      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
         setQuickEnrollStatusText("All 3 photos (Front, Left, Right) must be attached before saving!", "error");
         return;
       }
-
       setQuickEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
-
       fetch(WEB_APP_URL, {
         method: "POST",
         keepalive: true,
-        body: JSON.stringify({
-          action: "enrollFace",
-          userId: teacherId,
-          faceDescriptor: JSON.stringify(samples)
-        })
+        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
       })
       .then(res => res.json())
       .then(data => {
@@ -1082,9 +830,7 @@
           setQuickEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
         }
       })
-      .catch(err => {
-        setQuickEnrollStatusText("Not saved — network error: " + err.message, "error");
-      });
+      .catch(err => setQuickEnrollStatusText("Not saved — network error: " + err.message, "error"));
     }
 
     function getPersistedLastPunch(deviceId) {
@@ -1092,9 +838,7 @@
       try {
         const map = JSON.parse(localStorage.getItem("bps_last_punch_map") || "{}");
         return parseInt(map[deviceId] || "0", 10) || 0;
-      } catch (e) {
-        return 0;
-      }
+      } catch (e) { return 0; }
     }
 
     function setPersistedLastPunch(deviceId, ts) {
@@ -1112,28 +856,16 @@
     }
 
     function getSavedWindowPlacement() {
-      const defaultSmall = {
-        width: 276,
-        height: 353,
-        left: 756,
-        top: 451
-      };
+      const defaultSmall = { width: 276, height: 353, left: 756, top: 451 };
       const defaultLarge = {
         width: Math.max(800, (screen.availWidth || 1280) - 80),
         height: Math.max(600, (screen.availHeight || 800) - 60),
         left: 40,
         top: 30
       };
-
       try {
         const raw = localStorage.getItem("bps_kiosk_pinned_state");
-        if (!raw) {
-          return {
-            lastMode: "small",
-            small: defaultSmall,
-            large: defaultLarge
-          };
-        }
+        if (!raw) return { lastMode: "small", small: defaultSmall, large: defaultLarge };
         const parsed = JSON.parse(raw);
         return {
           lastMode: parsed.lastMode === "large" ? "large" : "small",
@@ -1151,29 +883,11 @@
           }
         };
       } catch (e) {
-        return {
-          lastMode: "small",
-          small: defaultSmall,
-          large: defaultLarge
-        };
+        return { lastMode: "small", small: defaultSmall, large: defaultLarge };
       }
     }
 
-    function exportStateFileForStartup(stateObj) {
-      try {
-        const blob = new Blob([JSON.stringify(stateObj, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "bps_kiosk_state.json";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (e) {}
-    }
-
-    function saveCurrentWindowPlacement(pinThisAsStartupMode, downloadJson) {
+    function saveCurrentWindowPlacement(pinThisAsStartupMode) {
       const state = getSavedWindowPlacement();
       const modeNow = isSmallPopupUrl() ? "small" : "large";
       const box = {
@@ -1182,19 +896,10 @@
         left: typeof window.screenX === "number" ? Math.max(0, Math.round(window.screenX)) : state[modeNow].left,
         top: typeof window.screenY === "number" ? Math.max(0, Math.round(window.screenY)) : state[modeNow].top
       };
-
       state[modeNow] = box;
-      if (pinThisAsStartupMode) {
-        state.lastMode = modeNow;
-      }
-
+      if (pinThisAsStartupMode) state.lastMode = modeNow;
       localStorage.setItem("bps_kiosk_pinned_state", JSON.stringify(state));
       updateAdminWindowPosInfo();
-
-      if (downloadJson) {
-        exportStateFileForStartup(state);
-      }
-
       if (pinThisAsStartupMode) {
         setPopupNameStrip(`📌 Pinned (${modeNow.toUpperCase()}): ${box.width}×${box.height} @ (${box.left},${box.top})`, "success");
       }
@@ -1204,10 +909,7 @@
       localStorage.removeItem("bps_kiosk_pinned_state");
       updateAdminWindowPosInfo();
       const def = getSavedWindowPlacement();
-      try {
-        window.resizeTo(def.small.width, def.small.height);
-        window.moveTo(def.small.left, def.small.top);
-      } catch (e) {}
+      try { window.resizeTo(def.small.width, def.small.height); window.moveTo(def.small.left, def.small.top); } catch (e) {}
     }
 
     function updateAdminWindowPosInfo() {
@@ -1221,23 +923,17 @@
     function togglePopupControlsDrawer() {
       const isOpen = document.body.classList.toggle("controls-open");
       const btn = document.getElementById("btn-toggle-fold");
-      if (btn) {
-        btn.innerText = isOpen ? "▴ Hide" : "▾ Controls";
-      }
+      if (btn) btn.innerText = isOpen ? "▴ Hide" : "▾ Controls";
     }
 
     function stopCameraCompletely() {
       try {
         if (currentStream) {
-          currentStream.getTracks().forEach(track => {
-            try { track.stop(); } catch (e) {}
-          });
+          currentStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
           currentStream = null;
         }
-        if (video) {
-          video.pause();
-          video.srcObject = null;
-        }
+        if (video) { video.pause(); video.srcObject = null; }
+        clearOverlayBox();
       } catch (e) {}
     }
 
@@ -1246,14 +942,12 @@
       state.lastMode = "small";
       const box = state.small;
       localStorage.setItem("bps_kiosk_pinned_state", JSON.stringify(state));
-
       const cleanUrl = window.location.href.split("?")[0] + "?slim=1";
       const pop = window.open(
         cleanUrl,
         "BPSFaceKioskSlim",
         `popup=yes,width=${box.width},height=${box.height},left=${box.left},top=${box.top},menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=yes`
       );
-
       if (pop) {
         stopCameraCompletely();
         isModelLoaded = false;
@@ -1269,14 +963,12 @@
       const params = new URLSearchParams(window.location.search);
       const hasSlimParam = params.get("slim") === "1" || params.get("popup") === "1";
       const state = getSavedWindowPlacement();
-
       const isSmallView = hasSlimParam || Boolean(window.opener);
       document.body.classList.toggle("popup-mode", isSmallView);
 
       const foldBtn = document.getElementById("btn-toggle-fold");
       const savePosBtn = document.getElementById("btn-save-win-pos");
       const popBtn = document.getElementById("btn-open-popup");
-
       if (foldBtn) foldBtn.classList.toggle("hidden", !isSmallView);
       if (savePosBtn) savePosBtn.classList.toggle("hidden", !isSmallView);
       if (popBtn && isSmallView) popBtn.classList.add("hidden");
@@ -1284,39 +976,29 @@
       if (!isSmallView) {
         document.body.classList.remove("controls-open");
       } else if (typeof window.resizeTo === "function" && typeof window.moveTo === "function") {
-        try {
-          window.resizeTo(state.small.width, state.small.height);
-          window.moveTo(state.small.left, state.small.top);
-        } catch (e) {}
+        try { window.resizeTo(state.small.width, state.small.height); window.moveTo(state.small.left, state.small.top); } catch (e) {}
       }
       return true;
     }
 
     function setPopupNameStrip(html, tone) {
       if (!popupNameStrip) return;
-      popupNameStrip.innerHTML = html || "● Live Scan (2x/sec) — Ready";
-      if (tone === "success") {
-        popupNameStrip.className = "hidden block bg-emerald-950/95 border-emerald-400 text-emerald-200";
-      } else if (tone === "error") {
-        popupNameStrip.className = "hidden block bg-red-950/95 border-red-400 text-red-200";
-      } else if (tone === "warn") {
-        popupNameStrip.className = "hidden block bg-amber-950/95 border-amber-400 text-amber-200";
-      } else {
-        popupNameStrip.className = "hidden block bg-slate-900/95 border-sky-400/50 text-sky-200";
-      }
-      if (!isSmallPopupUrl()) {
-        popupNameStrip.classList.add("hidden");
-      } else {
-        popupNameStrip.classList.remove("hidden");
-      }
+      popupNameStrip.innerHTML = html || "● Live Focus Scan — Ready";
+      popupNameStrip.className = tone === "success"
+        ? "hidden block bg-emerald-950/95 border-emerald-400 text-emerald-200"
+        : tone === "error"
+          ? "hidden block bg-red-950/95 border-red-400 text-red-200"
+          : tone === "warn"
+            ? "hidden block bg-amber-950/95 border-amber-400 text-amber-200"
+            : "hidden block bg-slate-900/95 border-sky-400/50 text-sky-200";
+      if (!isSmallPopupUrl()) popupNameStrip.classList.add("hidden");
+      else popupNameStrip.classList.remove("hidden");
     }
 
     function updateLiveScanVisual(labelText, active) {
       scanPulseToggle = !scanPulseToggle;
       const dot = active ? (scanPulseToggle ? "🟢" : "🔵") : "⏸️";
-      if (liveScanPill) {
-        liveScanPill.innerText = `${dot} ${labelText}`;
-      }
+      if (liveScanPill) liveScanPill.innerText = `${dot} ${labelText}`;
       if (isSmallPopupUrl() && popupNameStrip && !frameOverlayStatus.classList.contains("block")) {
         popupNameStrip.innerText = `${dot} ${labelText}`;
       }
@@ -1332,8 +1014,7 @@
     }
 
     function formatDurationShort() {
-      const ms = getConfiguredTempDurationMs();
-      const totalMins = Math.round(ms / 60000);
+      const totalMins = Math.round(getConfiguredTempDurationMs() / 60000);
       const hrs = Math.floor(totalMins / 60);
       const mins = totalMins % 60;
       if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
@@ -1346,50 +1027,26 @@
       const rawMins = parseInt(localStorage.getItem("bps_temp_universal_minutes") || String(DEFAULT_TEMP_MINUTES), 10);
       const hrsInp = document.getElementById("temp-hours-input");
       const minsInp = document.getElementById("temp-minutes-input");
-      if (hrsInp && document.activeElement !== hrsInp) {
-        hrsInp.value = isNaN(rawHrs) ? DEFAULT_TEMP_HOURS : rawHrs;
-      }
-      if (minsInp && document.activeElement !== minsInp) {
-        minsInp.value = isNaN(rawMins) ? DEFAULT_TEMP_MINUTES : rawMins;
-      }
+      if (hrsInp && document.activeElement !== hrsInp) hrsInp.value = isNaN(rawHrs) ? DEFAULT_TEMP_HOURS : rawHrs;
+      if (minsInp && document.activeElement !== minsInp) minsInp.value = isNaN(rawMins) ? DEFAULT_TEMP_MINUTES : rawMins;
     }
 
     function saveTempUniversalDuration() {
-      const hrsInp = document.getElementById("temp-hours-input");
-      const minsInp = document.getElementById("temp-minutes-input");
+      const hrs = parseInt(document.getElementById("temp-hours-input").value || "0", 10);
+      const mins = parseInt(document.getElementById("temp-minutes-input").value || "0", 10);
       const statusEl = document.getElementById("temp-duration-status");
-      const hrs = parseInt(hrsInp ? hrsInp.value : "0", 10);
-      const mins = parseInt(minsInp ? minsInp.value : "0", 10);
-
-      if (isNaN(hrs) || hrs < 0 || hrs > 168 || isNaN(mins) || mins < 0 || mins > 59) {
-        if (statusEl) {
-          statusEl.className = "text-[11px] text-red-400 mt-1.5";
-          statusEl.innerText = "कृपया घंटे (0–168) और मिनट (0–59) सही डालें।";
-        }
+      if (isNaN(hrs) || hrs < 0 || hrs > 168 || isNaN(mins) || mins < 0 || mins > 59 || (hrs === 0 && mins === 0)) {
+        if (statusEl) { statusEl.className = "text-[11px] text-red-400 mt-1.5"; statusEl.innerText = "कृपया सही समय डालें।"; }
         return;
       }
-      if (hrs === 0 && mins === 0) {
-        if (statusEl) {
-          statusEl.className = "text-[11px] text-red-400 mt-1.5";
-          statusEl.innerText = "कम से कम 1 मिनट या घंटा सेट करें।";
-        }
-        return;
-      }
-
       localStorage.setItem("bps_temp_universal_hours", String(hrs));
       localStorage.setItem("bps_temp_universal_minutes", String(mins));
-
       if (isTempUniversalActive()) {
-        const newExpiry = Date.now() + ((hrs * 60 + mins) * 60 * 1000);
-        localStorage.setItem("bps_temp_universal_until", String(newExpiry));
+        localStorage.setItem("bps_temp_universal_until", String(Date.now() + ((hrs * 60 + mins) * 60 * 1000)));
       }
-
       updateModeLabels();
       updateCountdownClock();
-      if (statusEl) {
-        statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
-        statusEl.innerText = `Temp Universal अवधि ${hrs} घंटे ${mins} मिनट पर सेव हो गई!`;
-      }
+      if (statusEl) { statusEl.className = "text-[11px] text-emerald-300 mt-1.5"; statusEl.innerText = `Temp Universal अवधि ${hrs}h ${mins}m सेव हो गई!`; }
     }
 
     function stopTempUniversalNow() {
@@ -1397,47 +1054,27 @@
       updateModeLabels();
       updateCountdownClock();
       const statusEl = document.getElementById("temp-duration-status");
-      if (statusEl) {
-        statusEl.className = "text-[11px] text-amber-300 mt-1.5";
-        statusEl.innerText = "Temp Universal तुरंत बंद कर दिया गया है।";
-      }
+      if (statusEl) { statusEl.className = "text-[11px] text-amber-300 mt-1.5"; statusEl.innerText = "Temp Universal बंद कर दिया गया है।"; }
     }
 
     function formatCountdownHMS(ms) {
       if (ms <= 0) return "00:00:00";
       const totalSec = Math.floor(ms / 1000);
-      const hrs = Math.floor(totalSec / 3600);
-      const mins = Math.floor((totalSec % 3600) / 60);
-      const secs = totalSec % 60;
       const pad = n => String(n).padStart(2, "0");
-      return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+      return `${pad(Math.floor(totalSec / 3600))}:${pad(Math.floor((totalSec % 3600) / 60))}:${pad(totalSec % 60)}`;
     }
 
     function updateCountdownClock() {
       const expiry = getTempUniversalExpiry();
       const headerClock = document.getElementById("temp-countdown-clock");
       const adminClock = document.getElementById("admin-live-countdown");
-
       if (expiry > Date.now()) {
-        const remMs = expiry - Date.now();
-        const hms = formatCountdownHMS(remMs);
-        if (headerClock) {
-          headerClock.classList.remove("hidden");
-          headerClock.innerText = `⏳ Temp Universal Left: ${hms}`;
-        }
-        if (adminClock) {
-          adminClock.innerText = `⏳ ${hms}`;
-          adminClock.className = "text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40";
-        }
+        const hms = formatCountdownHMS(expiry - Date.now());
+        if (headerClock) { headerClock.classList.remove("hidden"); headerClock.innerText = `⏳ Temp Universal Left: ${hms}`; }
+        if (adminClock) { adminClock.innerText = `⏳ ${hms}`; adminClock.className = "text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40"; }
       } else {
-        if (headerClock) {
-          headerClock.classList.add("hidden");
-          headerClock.innerText = "⏳ 00:00:00";
-        }
-        if (adminClock) {
-          adminClock.innerText = `Inactive (${formatDurationShort()})`;
-          adminClock.className = "text-xs font-mono font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700";
-        }
+        if (headerClock) { headerClock.classList.add("hidden"); headerClock.innerText = "⏳ 00:00:00"; }
+        if (adminClock) { adminClock.innerText = `Inactive (${formatDurationShort()})`; adminClock.className = "text-xs font-mono font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700"; }
         updateModeLabels();
       }
     }
@@ -1445,33 +1082,26 @@
     function getTempUniversalExpiry() {
       const raw = parseInt(localStorage.getItem("bps_temp_universal_until") || "0", 10);
       if (isNaN(raw) || raw <= Date.now()) {
-        if (raw > 0) {
-          localStorage.removeItem("bps_temp_universal_until");
-        }
+        if (raw > 0) localStorage.removeItem("bps_temp_universal_until");
         return 0;
       }
       return raw;
     }
 
-    function isTempUniversalActive() {
-      return getTempUniversalExpiry() > Date.now();
-    }
+    function isTempUniversalActive() { return getTempUniversalExpiry() > Date.now(); }
 
     function formatRemainingTime(ms) {
       if (ms <= 0) return "0m";
       const totalMins = Math.ceil(ms / 60000);
       const hrs = Math.floor(totalMins / 60);
       const mins = totalMins % 60;
-      if (hrs > 0) return `${hrs}h ${mins}m`;
-      return `${mins}m`;
+      return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
     }
 
     function updateAdminTempPinDisplay() {
       const pinEl = document.getElementById("admin-current-temp-pin");
       const expEl = document.getElementById("admin-temp-pin-expiry");
-      if (pinEl) {
-        pinEl.innerText = syncedTempPin || "----";
-      }
+      if (pinEl) pinEl.innerText = syncedTempPin || "----";
       if (expEl) {
         if (syncedTempPin && syncedTempPinExpires > Date.now()) {
           expEl.innerText = `From Sheet • ${formatRemainingTime(syncedTempPinExpires - Date.now())} left`;
@@ -1487,102 +1117,60 @@
       const modal = document.getElementById("temp-pin-modal");
       const inp = document.getElementById("temp-pin-input");
       const msg = document.getElementById("temp-pin-modal-msg");
-      const titleEl = document.getElementById("temp-modal-title");
-      const actBtn = document.getElementById("btn-activate-temp-pin");
       const durLabel = formatDurationShort();
-
-      if (titleEl) titleEl.innerText = `Temp Universal (${durLabel} • No GPS)`;
-      if (actBtn) actBtn.innerText = `Activate (${durLabel})`;
+      document.getElementById("temp-modal-title").innerText = `Temp Universal (${durLabel} • No GPS)`;
+      document.getElementById("btn-activate-temp-pin").innerText = `Activate (${durLabel})`;
       if (inp) inp.value = "";
-      if (msg) {
-        msg.className = "text-[11px] text-center text-amber-300 mt-1.5";
-        msg.innerText = "";
-      }
+      if (msg) { msg.className = "text-[11px] text-center text-amber-300 mt-1.5"; msg.innerText = ""; }
       if (modal) modal.classList.remove("hidden");
       if (inp) setTimeout(() => inp.focus(), 50);
     }
 
-    function closeTempPinModal() {
-      const modal = document.getElementById("temp-pin-modal");
-      if (modal) modal.classList.add("hidden");
-    }
+    function closeTempPinModal() { document.getElementById("temp-pin-modal").classList.add("hidden"); }
 
     function requestNewTempPinToSheet() {
       const msgEl = document.getElementById("temp-pin-modal-msg");
       const expEl = document.getElementById("admin-temp-pin-expiry");
       const durationMs = getConfiguredTempDurationMs();
-      if (msgEl) {
-        msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5";
-        msgEl.innerText = "Generating & saving PIN in Sheet...";
-      }
+      if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Generating & saving PIN in Sheet..."; }
       if (expEl) expEl.innerText = "Saving to Sheet...";
-
-      fetch(WEB_APP_URL, {
-        method: "POST",
-        keepalive: true,
-        body: JSON.stringify({
-          action: "regenerateTempPin"
-        })
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.status === "SUCCESS") {
-          syncedTempPin = String(data.pin || "");
-          syncedTempPinExpires = parseInt(data.expiresAt || "0", 10) || (Date.now() + durationMs);
-          updateAdminTempPinDisplay();
-          if (msgEl) {
-            msgEl.className = "text-[11px] text-center text-emerald-400 mt-1.5 font-semibold";
-            msgEl.innerText = "New PIN saved in Sheet! Sync Sheet on your phone to view.";
-          }
-          setStatus("New Temp PIN saved to Google Sheet.", "success", 2500, true);
-        } else {
-          if (msgEl) {
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "regenerateTempPin" }) })
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.status === "SUCCESS") {
+            syncedTempPin = String(data.pin || "");
+            syncedTempPinExpires = parseInt(data.expiresAt || "0", 10) || (Date.now() + durationMs);
+            updateAdminTempPinDisplay();
+            if (msgEl) { msgEl.className = "text-[11px] text-center text-emerald-400 mt-1.5 font-semibold"; msgEl.innerText = "New PIN saved in Sheet!"; }
+            setStatus("New Temp PIN saved to Google Sheet.", "success", 2500, true);
+          } else if (msgEl) {
             msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
             msgEl.innerText = (data && data.message) || "Failed to generate PIN";
           }
-        }
-      })
-      .catch(err => {
-        if (msgEl) {
-          msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
-          msgEl.innerText = "Network error: " + err.message;
-        }
-      });
+        })
+        .catch(err => {
+          if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "Network error: " + err.message; }
+        });
     }
 
     function submitTempUniversalPin() {
       const inp = document.getElementById("temp-pin-input");
       const msgEl = document.getElementById("temp-pin-modal-msg");
       const cleanPin = inp ? inp.value.trim() : "";
-
       if (!/^\d{4}$/.test(cleanPin)) {
-        if (msgEl) {
-          msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
-          msgEl.innerText = "कृपया सही 4-डिजिट नंबर पिन डालें।";
-        }
+        if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "कृपया सही 4-डिजिट पिन डालें।"; }
         return;
       }
-
-      if (msgEl) {
-        msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5";
-        msgEl.innerText = "Verifying PIN...";
-      }
-
+      if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Verifying PIN..."; }
       fetch(WEB_APP_URL, {
         method: "POST",
         keepalive: true,
-        body: JSON.stringify({
-          action: "verifyTempPin",
-          pin: cleanPin,
-          deviceToken: getDeviceToken(),
-          userAgent: navigator.userAgent || ""
-        })
+        body: JSON.stringify({ action: "verifyTempPin", pin: cleanPin, deviceToken: getDeviceToken(), userAgent: navigator.userAgent || "" })
       })
       .then(res => res.json())
       .then(data => {
         if (data && data.status === "SUCCESS") {
-          const durationMs = getConfiguredTempDurationMs();
-          const expiresAt = Date.now() + durationMs;
+          const expiresAt = Date.now() + getConfiguredTempDurationMs();
           localStorage.setItem("bps_temp_universal_until", String(expiresAt));
           if (data.nextPin) {
             syncedTempPin = String(data.nextPin);
@@ -1595,48 +1183,32 @@
           const durLabel = formatDurationShort();
           setStatus(`Temp Universal Active for ${durLabel} (No GPS)!`, "success", 4000, true);
           alert(`Success! यह डिवाइस अब ${durLabel} के लिए Universal Device (बिना GPS सीमा) बन गया है।`);
-        } else {
-          if (msgEl) {
-            msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
-            msgEl.innerText = (data && data.message) || "Invalid or already used PIN!";
-          }
+        } else if (msgEl) {
+          msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
+          msgEl.innerText = (data && data.message) || "Invalid or already used PIN!";
         }
       })
       .catch(err => {
-        if (msgEl) {
-          msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
-          msgEl.innerText = "Network error: " + err.message;
-        }
+        if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "Network error: " + err.message; }
       });
     }
 
-    function syncSheetNow() {
-      fetchConfigAndTeachers(true);
-    }
+    function syncSheetNow() { fetchConfigAndTeachers(true); }
 
     function getPunchDelayMs() {
-      const enabledRaw = localStorage.getItem("bps_punch_delay_enabled");
-      const enabled = enabledRaw === null ? true : enabledRaw === "true";
+      const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
       if (!enabled) return 0;
-
-      const secRaw = localStorage.getItem("bps_punch_delay_seconds");
-      const sec = secRaw === null ? DEFAULT_DELAY_SECONDS : parseFloat(secRaw);
-      if (isNaN(sec) || sec <= 0) return 0;
-      return Math.round(sec * 1000);
+      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
+      return (isNaN(sec) || sec <= 0) ? 0 : Math.round(sec * 1000);
     }
 
     function loadPunchDelayUI() {
-      const enabledRaw = localStorage.getItem("bps_punch_delay_enabled");
-      const enabled = enabledRaw === null ? true : enabledRaw === "true";
-      const secRaw = localStorage.getItem("bps_punch_delay_seconds");
-      const sec = secRaw === null ? DEFAULT_DELAY_SECONDS : parseFloat(secRaw);
-
+      const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
+      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
       const cb = document.getElementById("punch-delay-enabled");
       const inp = document.getElementById("punch-delay-input");
-      if (cb) cb.checked = enabled && !(sec === 0);
-      if (inp && document.activeElement !== inp) {
-        inp.value = isNaN(sec) ? DEFAULT_DELAY_SECONDS : sec;
-      }
+      if (cb) cb.checked = enabled && sec !== 0;
+      if (inp && document.activeElement !== inp) inp.value = isNaN(sec) ? DEFAULT_DELAY_SECONDS : sec;
     }
 
     function togglePunchDelayCheckbox(isChecked) {
@@ -1644,24 +1216,15 @@
       const inp = document.getElementById("punch-delay-input");
       if (!isChecked) {
         localStorage.setItem("bps_punch_delay_enabled", "false");
-        if (inp) inp.value = "0";
         localStorage.setItem("bps_punch_delay_seconds", "0");
-        if (statusEl) {
-          statusEl.className = "text-[11px] text-amber-300 mt-1.5";
-          statusEl.innerText = "Delay बंद कर दिया गया है (0s — लगातार In/Out चालू)।";
-        }
+        if (inp) inp.value = "0";
+        if (statusEl) { statusEl.className = "text-[11px] text-amber-300 mt-1.5"; statusEl.innerText = "Delay बंद (0s)"; }
       } else {
-        let val = inp ? parseFloat(inp.value) : DEFAULT_DELAY_SECONDS;
-        if (isNaN(val) || val <= 0) {
-          val = DEFAULT_DELAY_SECONDS;
-          if (inp) inp.value = String(val);
-        }
+        let val = parseFloat(inp ? inp.value : DEFAULT_DELAY_SECONDS);
+        if (isNaN(val) || val <= 0) { val = DEFAULT_DELAY_SECONDS; if (inp) inp.value = String(val); }
         localStorage.setItem("bps_punch_delay_enabled", "true");
         localStorage.setItem("bps_punch_delay_seconds", String(val));
-        if (statusEl) {
-          statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
-          statusEl.innerText = `Same-Teacher Delay ${val} सेकंड पर चालू है।`;
-        }
+        if (statusEl) { statusEl.className = "text-[11px] text-emerald-300 mt-1.5"; statusEl.innerText = `Delay ${val}s पर चालू है।`; }
       }
     }
 
@@ -1670,56 +1233,42 @@
       const cb = document.getElementById("punch-delay-enabled");
       const statusEl = document.getElementById("punch-delay-status");
       const val = parseFloat(inp.value);
-
       if (isNaN(val) || val < 0 || val > 3600) {
         statusEl.className = "text-[11px] text-red-400 mt-1.5";
-        statusEl.innerText = "कृपया 0 से 3600 सेकंड के बीच सही संख्या डालें।";
+        statusEl.innerText = "कृपया 0–3600 के बीच सही संख्या डालें।";
         return;
       }
-
-      if (val === 0) {
-        localStorage.setItem("bps_punch_delay_seconds", "0");
-        localStorage.setItem("bps_punch_delay_enabled", "false");
-        if (cb) cb.checked = false;
-        statusEl.className = "text-[11px] text-amber-300 mt-1.5";
-        statusEl.innerText = "0 सेकंड सेव हुआ — Delay बंद है (लगातार In/Out हो सकता है)।";
-      } else {
-        localStorage.setItem("bps_punch_delay_seconds", String(val));
-        localStorage.setItem("bps_punch_delay_enabled", "true");
-        if (cb) cb.checked = true;
-        statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
-        statusEl.innerText = `Same-Teacher Delay ${val} सेकंड पर सेव हो गया!`;
-      }
+      localStorage.setItem("bps_punch_delay_seconds", String(val));
+      localStorage.setItem("bps_punch_delay_enabled", val === 0 ? "false" : "true");
+      if (cb) cb.checked = val > 0;
+      statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
+      statusEl.innerText = val === 0 ? "Delay बंद है (0s)।" : `Same-Teacher Delay ${val} सेकंड पर सेव हो गया!`;
     }
 
     function enforceVideoMirror(videoEl, isFront) {
-      if (!videoEl) return;
-      videoEl.style.transform = isFront ? "scaleX(-1)" : "scaleX(1)";
+      if (videoEl) videoEl.style.transform = isFront ? "scaleX(-1)" : "scaleX(1)";
     }
 
     function setEnrollStatusText(msg, tone) {
       const el = document.getElementById("enroll-status");
       if (!el) return;
       el.innerText = msg;
-      if (tone === "success") {
-        el.className = "text-center text-xs font-semibold mt-2 text-emerald-400";
-      } else if (tone === "error") {
-        el.className = "text-center text-xs font-semibold mt-2 text-red-400";
-      } else {
-        el.className = "text-center text-xs font-semibold mt-2 text-amber-300";
-      }
+      el.className = tone === "success"
+        ? "text-center text-xs font-semibold mt-2 text-emerald-400"
+        : tone === "error"
+          ? "text-center text-xs font-semibold mt-2 text-red-400"
+          : "text-center text-xs font-semibold mt-2 text-amber-300";
     }
 
     function updateAngleBadges() {
-      const map = [
+      [
         { key: "front", id: "badge-front", btnId: "btn-attach-front" },
         { key: "left", id: "badge-left", btnId: "btn-attach-left" },
         { key: "right", id: "badge-right", btnId: "btn-attach-right" }
-      ];
-      map.forEach(item => {
+      ].forEach(item => {
         const badge = document.getElementById(item.id);
         const btn = document.getElementById(item.btnId);
-        const done = Array.isArray(capturedSlots[item.key]) && capturedSlots[item.key].length === 128;
+        const done = Array.isArray(capturedSlots[item.key]) && capturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
         if (badge) {
           badge.innerText = done ? "✓ Done" : "Attach";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
@@ -1744,19 +1293,10 @@
 
     function triggerPhotoAttach(inputId) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
-      if (!teacherId) {
-        setEnrollStatusText("Please select a teacher first.", "error");
-        return;
-      }
-      if (!isModelLoaded || typeof faceapi === "undefined") {
-        setEnrollStatusText("Wait for AI models to finish loading...", "neutral");
-        return;
-      }
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
       const inp = document.getElementById(inputId);
-      if (inp) {
-        inp.value = "";
-        inp.click();
-      }
+      if (inp) { inp.value = ""; inp.click(); }
     }
 
     function loadFileAsImage(file) {
@@ -1776,31 +1316,17 @@
     async function handlePhotoAttach(angleKey, inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (!file) return;
-
-      const labelMap = {
-        front: "Front Photo",
-        left: "Left Photo",
-        right: "Right Photo"
-      };
-      const photoLabel = labelMap[angleKey] || angleKey;
-
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
       updateAngleBadges();
       setEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
-
       try {
-        const img = await loadFileAsImage(file);
-        const detection = await faceapi
-          .detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.48 }))
-          .withFaceLandmarks()
-          .withFaceDescriptor();
-
-        if (!detection || !detection.descriptor || detection.descriptor.length !== 128) {
+        const embedding = await extractHumanEmbeddingFromFile(file);
+        if (!embedding) {
           setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
           return;
         }
-
-        capturedSlots[angleKey] = Array.from(detection.descriptor);
+        capturedSlots[angleKey] = embedding;
         updateAngleBadges();
         setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
       } catch (err) {
@@ -1809,8 +1335,7 @@
     }
 
     function startBackgroundGpsWatcher() {
-      if (isCurrentDeviceGpsBypassed()) return;
-      if (!navigator.geolocation) return;
+      if (isCurrentDeviceGpsBypassed() || !navigator.geolocation) return;
       navigator.geolocation.watchPosition(
         pos => {
           if (isCurrentDeviceGpsBypassed()) return;
@@ -1826,16 +1351,12 @@
 
     function getMaxCampusMeters() {
       const saved = parseFloat(localStorage.getItem("bps_gps_radius_meters"));
-      if (!isNaN(saved) && saved >= 5 && saved <= 5000) {
-        return saved;
-      }
-      return DEFAULT_CAMPUS_METERS;
+      return (!isNaN(saved) && saved >= 5 && saved <= 5000) ? saved : DEFAULT_CAMPUS_METERS;
     }
 
     function saveGpsRadius() {
-      const input = document.getElementById("gps-radius-input");
+      const val = parseFloat(document.getElementById("gps-radius-input").value);
       const statusEl = document.getElementById("gps-radius-status");
-      const val = parseFloat(input.value);
       if (isNaN(val) || val < 5 || val > 5000) {
         statusEl.className = "text-[11px] text-red-400 mt-1.5";
         statusEl.innerText = "कृपया 5 से 5000 मीटर के बीच सही संख्या डालें।";
@@ -1863,28 +1384,20 @@
 
     function getUniversalDevicesMap() {
       try {
-        const raw = localStorage.getItem("bps_universal_devices_map");
-        const parsed = raw ? JSON.parse(raw) : {};
+        const parsed = JSON.parse(localStorage.getItem("bps_universal_devices_map") || "{}");
         return (parsed && typeof parsed === "object") ? parsed : {};
-      } catch (e) {
-        return {};
-      }
+      } catch (e) { return {}; }
     }
 
-    function saveUniversalDevicesMap(map) {
-      localStorage.setItem("bps_universal_devices_map", JSON.stringify(map));
-    }
+    function saveUniversalDevicesMap(map) { localStorage.setItem("bps_universal_devices_map", JSON.stringify(map)); }
 
     function upsertUniversalDeviceInLocal(token, label, requireGps) {
       const map = getUniversalDevicesMap();
       const existing = map[token] || {};
-      const defaultGpsForUniversal = false;
       map[token] = {
         token: token,
         label: (label && label.trim()) ? label.trim() : (existing.label || (token === getDeviceToken() ? "This Device" : "Universal Device")),
-        requireGps: (typeof requireGps === "boolean")
-          ? requireGps
-          : ((typeof existing.requireGps === "boolean") ? existing.requireGps : defaultGpsForUniversal),
+        requireGps: (typeof requireGps === "boolean") ? requireGps : ((typeof existing.requireGps === "boolean") ? existing.requireGps : false),
         updatedAt: Date.now()
       };
       saveUniversalDevicesMap(map);
@@ -1893,104 +1406,56 @@
     function isCurrentDeviceGpsBypassed() {
       if (isTempUniversalActive()) return true;
       if (getClientMode() !== "universal") return false;
-      const token = getDeviceToken();
       const map = getUniversalDevicesMap();
-      if (!map[token]) return true;
-      return map[token].requireGps !== true;
+      const dev = map[getDeviceToken()];
+      return !dev || dev.requireGps !== true;
     }
 
     function deleteUniversalDevice(token) {
       if (!token) return;
       const map = getUniversalDevicesMap();
-      const dev = map[token];
-      const devName = (dev && dev.label) ? dev.label : token;
-      if (!confirm(`क्या आप Universal डिवाइस "${devName}" को हटाना चाहते हैं?`)) {
-        return;
-      }
-
+      const devName = (map[token] && map[token].label) ? map[token].label : token;
+      if (!confirm(`क्या आप Universal डिवाइस "${devName}" को हटाना चाहते हैं?`)) return;
       delete map[token];
       saveUniversalDevicesMap(map);
-
-      if (token === getDeviceToken()) {
-        localStorage.setItem("bps_device_mode", "personal");
-      }
-
+      if (token === getDeviceToken()) localStorage.setItem("bps_device_mode", "personal");
       updateModeLabels();
       renderUniversalDevicesList();
-
-      if (WEB_APP_URL && WEB_APP_URL.indexOf("http") === 0) {
-        fetch(WEB_APP_URL, {
-          method: "POST",
-          keepalive: true,
-          body: JSON.stringify({
-            action: "deleteUniversalDevice",
-            deviceToken: token
-          })
-        }).catch(() => {});
-      }
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "deleteUniversalDevice", deviceToken: token }) }).catch(() => {});
     }
 
     function renderUniversalDevicesList() {
       const container = document.getElementById("universal-devices-list");
       if (!container) return;
-
-      const map = getUniversalDevicesMap();
       const currentToken = getDeviceToken();
-
-      if ((localStorage.getItem("bps_device_mode") === "universal") && !map[currentToken]) {
+      if (localStorage.getItem("bps_device_mode") === "universal" && !getUniversalDevicesMap()[currentToken]) {
         upsertUniversalDeviceInLocal(currentToken, "This Device", false);
       }
-
-      const updatedMap = getUniversalDevicesMap();
-      const tokens = Object.keys(updatedMap);
-
+      const map = getUniversalDevicesMap();
+      const tokens = Object.keys(map);
       if (tokens.length === 0) {
         container.innerHTML = '<p class="text-xs text-slate-400">No universal devices bound yet.</p>';
         return;
       }
-
-      let html = "";
-      tokens.forEach(tok => {
-        const dev = updatedMap[tok];
-        const isCurrent = tok === currentToken;
+      container.innerHTML = tokens.map(tok => {
+        const dev = map[tok];
         const gpsRequired = dev.requireGps === true;
-        const checkedAttr = gpsRequired ? "checked" : "";
-        const gpsBadge = gpsRequired
-          ? '<span class="text-[10px] text-amber-300">GPS Boundary Required</span>'
-          : '<span class="text-[10px] text-emerald-300">GPS Bypassed (No Location Check)</span>';
-
-        html += `
+        return `
           <div class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 gap-2">
             <div class="min-w-0">
-              <div class="text-xs font-semibold text-white truncate">
-                ${escapeHtml(dev.label || "Universal Device")} ${isCurrent ? '<span class="text-[10px] text-sky-400">(Current)</span>' : ""}
-              </div>
+              <div class="text-xs font-semibold text-white truncate">${escapeHtml(dev.label || "Universal Device")} ${tok === currentToken ? '<span class="text-[10px] text-sky-400">(Current)</span>' : ""}</div>
               <div class="text-[10px] text-slate-400 truncate">${escapeHtml(tok)}</div>
-              <div>${gpsBadge}</div>
+              <div>${gpsRequired ? '<span class="text-[10px] text-amber-300">GPS Required</span>' : '<span class="text-[10px] text-emerald-300">GPS Bypassed</span>'}</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <label class="flex items-center gap-1 text-xs text-slate-200 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  ${checkedAttr}
-                  onchange="toggleUniversalDeviceGps('${escapeAttr(tok)}', this.checked)"
-                  class="w-4 h-4 accent-emerald-500 rounded"
-                >
+                <input type="checkbox" ${gpsRequired ? "checked" : ""} onchange="toggleUniversalDeviceGps('${escapeAttr(tok)}', this.checked)" class="w-4 h-4 accent-emerald-500 rounded">
                 <span>GPS</span>
               </label>
-              <button
-                type="button"
-                onclick="deleteUniversalDevice('${escapeAttr(tok)}')"
-                class="bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-2 py-1 rounded text-[10px] font-semibold"
-              >
-                Delete
-              </button>
+              <button type="button" onclick="deleteUniversalDevice('${escapeAttr(tok)}')" class="bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-2 py-1 rounded text-[10px] font-semibold">Delete</button>
             </div>
-          </div>
-        `;
-      });
-
-      container.innerHTML = html;
+          </div>`;
+      }).join("");
     }
 
     function toggleUniversalDeviceGps(token, requireGps) {
@@ -2002,18 +1467,7 @@
       saveUniversalDevicesMap(map);
       updateModeLabels();
       renderUniversalDevicesList();
-
-      if (WEB_APP_URL && WEB_APP_URL.indexOf("http") === 0) {
-        fetch(WEB_APP_URL, {
-          method: "POST",
-          keepalive: true,
-          body: JSON.stringify({
-            action: "toggleUniversalGps",
-            deviceToken: token,
-            requireGps: Boolean(requireGps)
-          })
-        }).catch(() => {});
-      }
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "toggleUniversalGps", deviceToken: token, requireGps: Boolean(requireGps) }) }).catch(() => {});
     }
 
     function updateModeLabels() {
@@ -2022,11 +1476,8 @@
       const clientMode = getClientMode();
       const radius = getMaxCampusMeters();
       const gpsBypassed = isCurrentDeviceGpsBypassed();
-
       const radiusInput = document.getElementById("gps-radius-input");
-      if (radiusInput && document.activeElement !== radiusInput) {
-        radiusInput.value = radius;
-      }
+      if (radiusInput && document.activeElement !== radiusInput) radiusInput.value = radius;
 
       const modeLine = document.getElementById("device-mode-label");
       const tempBtn = document.getElementById("btn-temp-universal");
@@ -2043,20 +1494,14 @@
           tempBtn.innerText = "🔑 Temp Universal (4-Digit PIN)";
           tempBtn.className = "bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold";
         }
-        if (clientMode === "universal") {
-          modeLine.innerText = gpsBypassed
-            ? "Universal Kiosk (GPS Bypassed)"
-            : `Universal Kiosk (${radius}m GPS Active)`;
-        } else {
-          modeLine.innerText = `Personal Device (${radius}m GPS Active)`;
-        }
+        modeLine.innerText = clientMode === "universal"
+          ? (gpsBypassed ? "Universal Kiosk (GPS Bypassed)" : `Universal Kiosk (${radius}m GPS Active)`)
+          : `Personal Device (${radius}m GPS Active)`;
       }
 
-      const policyText =
-        attendanceMode === "Only_Universal"
-          ? `Policy: Only Universal Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`
-          : `Policy: Universal + Teacher Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`;
-      document.getElementById("policy-badge").innerText = policyText;
+      document.getElementById("policy-badge").innerText = attendanceMode === "Only_Universal"
+        ? `Policy: Only Universal Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`
+        : `Policy: Universal + Teacher Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`;
     }
 
     function setFrameOverlay(html, tone, show) {
@@ -2066,47 +1511,35 @@
         frameOverlayStatus.innerHTML = "";
         return;
       }
-      if (tone === "success") {
-        frameOverlayStatus.className = "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-[11px] font-bold text-emerald-200 shadow-lg";
-      } else if (tone === "error") {
-        frameOverlayStatus.className = "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-red-950/90 border border-red-400 text-center text-[11px] font-bold text-red-200 shadow-lg";
-      } else if (tone === "warn") {
-        frameOverlayStatus.className = "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400 text-center text-[11px] font-bold text-amber-200 shadow-lg";
-      } else {
-        frameOverlayStatus.className = "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-sky-400/60 text-center text-[11px] font-bold text-sky-200 shadow-lg";
-      }
+      frameOverlayStatus.className = tone === "success"
+        ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-[11px] font-bold text-emerald-200 shadow-lg"
+        : tone === "error"
+          ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-red-950/90 border border-red-400 text-center text-[11px] font-bold text-red-200 shadow-lg"
+          : tone === "warn"
+            ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400 text-center text-[11px] font-bold text-amber-200 shadow-lg"
+            : "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-sky-400/60 text-center text-[11px] font-bold text-sky-200 shadow-lg";
       frameOverlayStatus.innerHTML = html;
     }
 
     function setStatus(html, tone, autoResetMs, showInFrame) {
-      if (statusResetTimer) {
-        clearTimeout(statusResetTimer);
-        statusResetTimer = null;
-      }
+      if (statusResetTimer) { clearTimeout(statusResetTimer); statusResetTimer = null; }
       statusText.innerHTML = html;
-      if (tone === "success") {
-        statusCard.className = "mt-3 px-4 py-3 rounded-xl bg-emerald-950 border border-emerald-600 text-center w-full text-emerald-300";
-      } else if (tone === "error") {
-        statusCard.className = "mt-3 px-4 py-3 rounded-xl bg-red-950 border border-red-600 text-center w-full text-red-300";
-      } else if (tone === "warn") {
-        statusCard.className = "mt-3 px-4 py-3 rounded-xl bg-amber-950 border border-amber-600 text-center w-full text-amber-300";
-      } else {
-        statusCard.className = "mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full text-amber-400";
-      }
+      statusCard.className = tone === "success"
+        ? "mt-3 px-4 py-3 rounded-xl bg-emerald-950 border border-emerald-600 text-center w-full text-emerald-300"
+        : tone === "error"
+          ? "mt-3 px-4 py-3 rounded-xl bg-red-950 border border-red-600 text-center w-full text-red-300"
+          : tone === "warn"
+            ? "mt-3 px-4 py-3 rounded-xl bg-amber-950 border border-amber-600 text-center w-full text-amber-300"
+            : "mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full text-amber-400";
 
-      if (showInFrame) {
-        setFrameOverlay(html, tone, true);
-        setPopupNameStrip(html, tone);
-      } else {
-        setFrameOverlay("", tone, false);
-        setPopupNameStrip("● Live Scan (2x/sec) — Ready", "neutral");
-      }
+      if (showInFrame) { setFrameOverlay(html, tone, true); setPopupNameStrip(html, tone); }
+      else { setFrameOverlay("", tone, false); setPopupNameStrip("● Live Focus Scan — Ready", "neutral"); }
 
       if (autoResetMs && autoResetMs > 0) {
         statusResetTimer = setTimeout(() => {
           setFrameOverlay("", "neutral", false);
-          setPopupNameStrip("● Live Scan (2x/sec) — Ready", "neutral");
-          setStatus("Scanning 2x/sec — face the camera.", "neutral", 0, false);
+          setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
+          setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
         }, autoResetMs);
       }
     }
@@ -2119,6 +1552,7 @@
       isPunchInFlight = {};
       lastSpokenPunchKey = "";
       resetCandidateStreak();
+      clearOverlayBox();
       localStorage.removeItem("bps_last_punch_map");
       setFrameOverlay("", "neutral", false);
       setStatus("Refreshing camera & sheet...", "neutral", 0, false);
@@ -2126,9 +1560,6 @@
       updateCountdownClock();
       startCamera();
       fetchConfigAndTeachers(true);
-      setTimeout(() => {
-        setStatus("Scanning 2x/sec — face the camera.", "neutral", 0, false);
-      }, 1200);
     }
 
     function openAdminModal() {
@@ -2153,9 +1584,7 @@
       }
     }
 
-    function closeAdminModal() {
-      document.getElementById("admin-modal").classList.add("hidden");
-    }
+    function closeAdminModal() { document.getElementById("admin-modal").classList.add("hidden"); }
 
     function switchCamera() {
       useFrontCamera = !useFrontCamera;
@@ -2164,23 +1593,16 @@
 
     function startCamera(retryCount = 0) {
       if (currentStream) {
-        currentStream.getTracks().forEach(track => {
-          try { track.stop(); } catch (e) {}
-        });
+        currentStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
         currentStream = null;
       }
       enforceVideoMirror(video, useFrontCamera);
-
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setStatus("Camera API not supported on this browser.", "error", 0, false);
         return;
       }
       navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: useFrontCamera ? "user" : "environment",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
+        video: { facingMode: useFrontCamera ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       })
       .then(stream => {
@@ -2188,7 +1610,7 @@
         video.srcObject = stream;
         video.play().catch(() => {});
         enforceVideoMirror(video, useFrontCamera);
-        setStatus("Scanning 2x/sec — face the camera.", "neutral", 0, false);
+        setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
         startFastScanLoop();
       })
       .catch(err => {
@@ -2206,39 +1628,28 @@
       try {
         const parsed = typeof rawDescriptor === "string" ? JSON.parse(rawDescriptor) : rawDescriptor;
         if (!Array.isArray(parsed) || parsed.length === 0) return [];
-
         if (Array.isArray(parsed[0])) {
           const list = [];
           for (let i = 0; i < parsed.length; i++) {
-            if (Array.isArray(parsed[i]) && parsed[i].length === 128) {
-              list.push(new Float32Array(parsed[i]));
+            if (Array.isArray(parsed[i]) && parsed[i].length === HUMAN_EMBEDDING_LENGTH) {
+              list.push(parsed[i]);
             }
           }
           return list;
         }
-
-        if (parsed.length === 128) {
-          return [new Float32Array(parsed)];
-        }
+        if (parsed.length === HUMAN_EMBEDDING_LENGTH) return [parsed];
         return [];
-      } catch (e) {
-        return [];
-      }
+      } catch (e) { return []; }
     }
 
     function computeMeanDescriptor(descriptors) {
       if (!Array.isArray(descriptors) || descriptors.length === 0) return null;
       const len = descriptors[0].length;
-      const sum = new Float32Array(len);
+      const sum = new Array(len).fill(0);
       for (let i = 0; i < descriptors.length; i++) {
-        const d = descriptors[i];
-        for (let k = 0; k < len; k++) {
-          sum[k] += d[k];
-        }
+        for (let k = 0; k < len; k++) sum[k] += descriptors[i][k];
       }
-      for (let k = 0; k < len; k++) {
-        sum[k] /= descriptors.length;
-      }
+      for (let k = 0; k < len; k++) sum[k] /= descriptors.length;
       return sum;
     }
 
@@ -2268,9 +1679,7 @@
         map[tok] = {
           token: tok,
           label: d.label || existing.label || "Universal Device",
-          requireGps: (typeof d.requireGps === "boolean")
-            ? d.requireGps
-            : ((typeof existing.requireGps === "boolean") ? existing.requireGps : false),
+          requireGps: (typeof d.requireGps === "boolean") ? d.requireGps : ((typeof existing.requireGps === "boolean") ? existing.requireGps : false),
           updatedAt: Date.now()
         };
       });
@@ -2280,30 +1689,20 @@
     }
 
     function fetchConfigAndTeachers(showSyncToast) {
-      if (!WEB_APP_URL || WEB_APP_URL.indexOf("http") !== 0) {
-        setStatus("Set WEB_APP_URL in index.html first.", "warn", 0, false);
-        return;
-      }
+      if (!WEB_APP_URL || WEB_APP_URL.indexOf("http") !== 0) return;
       if (isSyncing) return;
       isSyncing = true;
-      if (showSyncToast) {
-        setStatus("Syncing sheet...", "neutral", 1500, false);
-      }
+      if (showSyncToast) setStatus("Syncing sheet...", "neutral", 1500, false);
 
-      const cacheBust = "&_t=" + Date.now();
-      fetch(WEB_APP_URL + "?action=getTeachers" + cacheBust, { cache: "no-store" })
+      fetch(WEB_APP_URL + "?action=getTeachers&_t=" + Date.now(), { cache: "no-store" })
         .then(res => res.json())
         .then(data => {
           if (data && data.status === "SUCCESS") {
             registeredTeachers = data.teachers || [];
             rebuildPreparedTeachers();
             if (data.attendanceMode) attendanceMode = data.attendanceMode;
-            if (data.schoolLat !== undefined && data.schoolLat !== "" && !isNaN(parseFloat(data.schoolLat))) {
-              schoolLat = parseFloat(data.schoolLat);
-            }
-            if (data.schoolLng !== undefined && data.schoolLng !== "" && !isNaN(parseFloat(data.schoolLng))) {
-              schoolLng = parseFloat(data.schoolLng);
-            }
+            if (data.schoolLat !== undefined && !isNaN(parseFloat(data.schoolLat))) schoolLat = parseFloat(data.schoolLat);
+            if (data.schoolLng !== undefined && !isNaN(parseFloat(data.schoolLng))) schoolLng = parseFloat(data.schoolLng);
             if (data.universalDevices) syncUniversalDevicesFromServer(data.universalDevices);
             if (data.tempPin !== undefined) {
               syncedTempPin = String(data.tempPin || "");
@@ -2312,34 +1711,21 @@
             }
             updateModeLabels();
             populateTeacherDropdowns();
-
-            if (showSyncToast) {
-              setStatus("Sheet synced! Scanning 2x/sec.", "success", 1800, false);
-            }
+            if (showSyncToast) setStatus("Sheet synced! Live Focus Scan active.", "success", 1800, false);
           }
         })
         .catch(() => {})
-        .finally(() => {
-          isSyncing = false;
-        });
+        .finally(() => { isSyncing = false; });
     }
 
     function bindUniversalDevice() {
       const pin = document.getElementById("universal-pin-input").value.trim();
-      const labelInput = document.getElementById("universal-label-input");
-      const label = labelInput ? labelInput.value.trim() : "";
+      const label = (document.getElementById("universal-label-input").value || "").trim();
       const token = getDeviceToken();
-
       fetch(WEB_APP_URL, {
         method: "POST",
         keepalive: true,
-        body: JSON.stringify({
-          action: "registerUniversal",
-          pin: pin,
-          deviceToken: token,
-          label: label || "Universal Kiosk",
-          requireGps: false
-        })
+        body: JSON.stringify({ action: "registerUniversal", pin: pin, deviceToken: token, label: label || "Universal Kiosk", requireGps: false })
       })
       .then(res => res.json())
       .then(data => {
@@ -2353,46 +1739,22 @@
           alert("Error: " + (data.message || "Failed"));
         }
       })
-      .catch(err => {
-        if (pin === "bps1234") {
-          localStorage.setItem("bps_device_mode", "universal");
-          upsertUniversalDeviceInLocal(token, label || "This Universal Kiosk", false);
-          updateModeLabels();
-          renderUniversalDevicesList();
-          alert("Bound locally as Universal Device with GPS bypassed (Network note: " + err.message + ")");
-        } else {
-          alert("Network error: " + err.message);
-        }
-      });
+      .catch(err => alert("Network error: " + err.message));
     }
 
     function saveAllThreeFaceSamples() {
       const teacherId = document.getElementById("enroll-teacher-select").value;
-      if (!teacherId) {
-        setEnrollStatusText("Please select a teacher first.", "error");
-        return;
-      }
-
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [capturedSlots.front, capturedSlots.left, capturedSlots.right];
-      const allThreeValid =
-        samples.length === 3 &&
-        samples.every(s => Array.isArray(s) && s.length === 128);
-
-      if (!allThreeValid) {
+      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
         setEnrollStatusText("All 3 photos (Front, Left, Right) must be attached before saving!", "error");
         return;
       }
-
       setEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
-
       fetch(WEB_APP_URL, {
         method: "POST",
         keepalive: true,
-        body: JSON.stringify({
-          action: "enrollFace",
-          userId: teacherId,
-          faceDescriptor: JSON.stringify(samples)
-        })
+        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
       })
       .then(res => res.json())
       .then(data => {
@@ -2404,68 +1766,25 @@
           setEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
         }
       })
-      .catch(err => {
-        setEnrollStatusText("Not saved — network error: " + err.message, "error");
-      });
+      .catch(err => setEnrollStatusText("Not saved — network error: " + err.message, "error"));
     }
 
     function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371e3;
-      const φ1 = lat1 * Math.PI / 180;
-      const φ2 = lat2 * Math.PI / 180;
-      const Δφ = (lat2 - lat1) * Math.PI / 180;
-      const Δλ = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-                Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+      const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180, Δλ = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
       return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
-    function ensureFaceApiScript() {
+    function ensureHumanScript() {
       return new Promise((resolve, reject) => {
-        if (typeof faceapi !== "undefined") {
-          resolve();
-          return;
-        }
-        const fallbackUrls = [
-          "https://unpkg.com/@vladmandic/face-api@1.7.13/dist/face-api.js",
-          "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js",
-          "https://unpkg.com/@vladmandic/face-api/dist/face-api.min.js"
-        ];
-        let idx = 0;
-
-        function tryNext() {
-          if (typeof faceapi !== "undefined") {
-            resolve();
-            return;
-          }
-          if (idx >= fallbackUrls.length) {
-            reject(new Error("faceapi script blocked or failed to load from all CDNs"));
-            return;
-          }
-          const s = document.createElement("script");
-          s.src = fallbackUrls[idx++];
-          s.async = false;
-          s.onload = () => {
-            if (typeof faceapi !== "undefined") resolve();
-            else tryNext();
-          };
-          s.onerror = () => tryNext();
-          document.head.appendChild(s);
-        }
-
-        const primary = document.getElementById("faceapi-script");
-        if (primary) {
-          primary.addEventListener("load", () => {
-            if (typeof faceapi !== "undefined") resolve();
-            else tryNext();
-          });
-          primary.addEventListener("error", tryNext);
-          setTimeout(() => {
-            if (typeof faceapi === "undefined") tryNext();
-          }, 3000);
-        } else {
-          tryNext();
-        }
+        if (window.Human) { resolve(); return; }
+        const s = document.createElement("script");
+        s.src = "https://unpkg.com/@vladmandic/human/dist/human.js";
+        s.onload = () => window.Human ? resolve() : reject(new Error("Human library failed to initialize"));
+        s.onerror = () => reject(new Error("Failed to load Human.js from CDN"));
+        document.head.appendChild(s);
       });
     }
 
@@ -2473,58 +1792,43 @@
       if (isModelLoading || isModelLoaded) return;
       isModelLoading = true;
       updateModeLabels();
-      if (!isCurrentDeviceGpsBypassed()) {
-        startBackgroundGpsWatcher();
-      }
+      if (!isCurrentDeviceGpsBypassed()) startBackgroundGpsWatcher();
+
       try {
-        loadingBox.classList.remove("animate-pulse");
-        loadingBox.innerText = "Loading Face API...";
-        await ensureFaceApiScript();
+        loadingBox.innerText = "Loading Human AI Engine (1024-pt)...";
+        await ensureHumanScript();
+        const HumanCtor = window.Human.Human || window.Human.default || window.Human;
+        human = new HumanCtor({
+          backend: "webgl",
+          modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/",
+          cacheSensitivity: 0,
+          filter: { enabled: false },
+          face: {
+            enabled: true,
+            detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.55 },
+            mesh: { enabled: true },
+            iris: { enabled: false },
+            description: { enabled: true },
+            emotion: { enabled: false },
+            antispoof: { enabled: false },
+            liveness: { enabled: false }
+          },
+          body: { enabled: false },
+          hand: { enabled: false },
+          object: { enabled: false },
+          gesture: { enabled: false },
+          segmentation: { enabled: false }
+        });
 
-        if (typeof faceapi !== "undefined" && faceapi.tf) {
-          try {
-            await faceapi.tf.setBackend("webgl");
-          } catch (backendErr) {
-            await faceapi.tf.setBackend("cpu");
-          }
-          await faceapi.tf.ready();
-        }
-
-        const nets = faceapi.nets || {};
-        const detectorNet = nets.tinyFaceDetector;
-        const landmarkNet = nets.faceLandmark68Net || nets.faceLandmarkNet;
-        const recognitionNet = nets.faceRecognitionNet;
-
-        if (!detectorNet || !landmarkNet || !recognitionNet) {
-          throw new Error("Required face-api network modules are unavailable");
-        }
-
-        const modelUrls = [
-          "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/",
-          "https://unpkg.com/@vladmandic/face-api@1.7.13/model/"
-        ];
-        let loaded = false;
-        let lastErr = null;
-        for (const modelUrl of modelUrls) {
-          try {
-            await detectorNet.loadFromUri(modelUrl);
-            await landmarkNet.loadFromUri(modelUrl);
-            await recognitionNet.loadFromUri(modelUrl);
-            loaded = true;
-            break;
-          } catch (e) {
-            lastErr = e;
-          }
-        }
-        if (!loaded) throw lastErr || new Error("Failed to load face models");
+        await human.load();
+        await human.warmup();
 
         isModelLoaded = true;
-        loadingBox.innerText = "Full-Frame Portrait Face Kiosk Ready";
+        loadingBox.innerText = "Human AI Ready (1024-pt + Live Focus Box)";
         loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
         startCamera();
         fetchConfigAndTeachers(false);
       } catch (err) {
-        loadingBox.classList.remove("animate-pulse");
         loadingBox.innerText = "Model load error: " + err.message;
         loadingBox.className = "text-red-400 font-medium text-xs mb-2 text-center";
         startCamera();
@@ -2536,96 +1840,87 @@
     async function runFastFaceScan() {
       if (
         !isModelLoaded ||
+        !human ||
         isScanBusy ||
         Date.now() < globalScanPauseUntil ||
-        preparedTeachers.length === 0 ||
         video.readyState < 2 ||
         video.paused ||
         !document.getElementById("admin-modal").classList.contains("hidden") ||
         !document.getElementById("temp-pin-modal").classList.contains("hidden") ||
         !document.getElementById("teacher-enroll-modal").classList.contains("hidden")
       ) {
-        updateLiveScanVisual("Scanning (2x/sec)", Boolean(isModelLoaded && preparedTeachers.length > 0));
         return;
       }
 
       isScanBusy = true;
-      updateLiveScanVisual("Scanning face (2x/sec)...", true);
-
       try {
-        syncTurboCanvasAspectRatio();
-        turboCtx.drawImage(video, 0, 0, turboCanvas.width, turboCanvas.height);
+        const res = await human.detect(video);
+        const face = res && res.face && res.face[0];
 
-        const detection = await faceapi
-          .detectSingleFace(turboCanvas, TURBO_DETECTOR_OPTIONS())
-          .withFaceLandmarks()
-          .withFaceDescriptor();
-
-        if (!detection) {
+        if (!face || !face.box) {
           resetCandidateStreak();
-          updateLiveScanVisual("Scanning 2x/sec — No face", true);
+          clearOverlayBox();
+          updateLiveScanVisual("Scanning — No face", true);
+          return;
+        }
+
+        if (preparedTeachers.length === 0) {
+          drawLiveFocusBox(face.box, "Enroll Face First (123)", "#f59e0b");
+          updateLiveScanVisual("No Human AI faces enrolled yet", true);
+          return;
+        }
+
+        if (!face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
+          drawLiveFocusBox(face.box, "Focusing...", "#38bdf8");
           return;
         }
 
         const teacherScores = [];
-
         for (let i = 0; i < preparedTeachers.length; i++) {
           const t = preparedTeachers[i];
-          let minDist = Infinity;
+          let maxSim = 0;
           for (let j = 0; j < t.descriptors.length; j++) {
-            const d = faceapi.euclideanDistance(detection.descriptor, t.descriptors[j]);
-            if (d < minDist) {
-              minDist = d;
-            }
+            const sim = cosineSimilarity(face.embedding, t.descriptors[j]);
+            if (sim > maxSim) maxSim = sim;
           }
-          const meanDist = t.meanDescriptor
-            ? faceapi.euclideanDistance(detection.descriptor, t.meanDescriptor)
-            : minDist;
+          const meanSim = t.meanDescriptor
+            ? cosineSimilarity(face.embedding, t.meanDescriptor)
+            : maxSim;
 
-          const combinedScore = (minDist * 0.55) + (meanDist * 0.45);
-          if (minDist <= MATCH_THRESHOLD && meanDist <= MEAN_MATCH_THRESHOLD) {
-            teacherScores.push({
-              teacher: t,
-              minDist: minDist,
-              meanDist: meanDist,
-              score: combinedScore
-            });
+          const combinedScore = (maxSim * 0.55) + (meanSim * 0.45);
+          if (maxSim >= SIMILARITY_THRESHOLD && meanSim >= MEAN_SIMILARITY_THRESHOLD) {
+            teacherScores.push({ teacher: t, maxSim, meanSim, score: combinedScore });
           }
         }
 
-        teacherScores.sort((a, b) => a.score - b.score);
+        teacherScores.sort((a, b) => b.score - a.score);
 
         const topMatch = teacherScores[0] || null;
         const runnerUpMatch = teacherScores[1] || null;
-        const hasSafeMargin =
-          !runnerUpMatch || (runnerUpMatch.score - topMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+        const hasSafeMargin = !runnerUpMatch || (topMatch.score - runnerUpMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
 
         if (topMatch && hasSafeMargin) {
           const nowTs = Date.now();
-          if (
-            candidateStreak.deviceId === topMatch.teacher.deviceId &&
-            (nowTs - candidateStreak.lastSeenAt) <= 1500
-          ) {
+          if (candidateStreak.deviceId === topMatch.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1600) {
             candidateStreak.count += 1;
           } else {
-            candidateStreak = {
-              deviceId: topMatch.teacher.deviceId,
-              count: 1,
-              lastSeenAt: nowTs
-            };
+            candidateStreak = { deviceId: topMatch.teacher.deviceId, count: 1, lastSeenAt: nowTs };
           }
           candidateStreak.lastSeenAt = nowTs;
 
           if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
             const confirmedTeacher = topMatch.teacher;
             resetCandidateStreak();
+            drawLiveFocusBox(face.box, `✓ ${confirmedTeacher.name}`, "#22c55e");
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            updateLiveScanVisual(`Checking ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
+            drawLiveFocusBox(face.box, `Checking ${topMatch.teacher.name}...`, "#facc15");
+            updateLiveScanVisual(`Verifying ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
           resetCandidateStreak();
+          drawLiveFocusBox(face.box, "Unrecognized", "#ef4444");
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
@@ -2636,46 +1931,17 @@
     }
 
     function startFastScanLoop() {
-      if (scanTimerId) {
-        clearInterval(scanTimerId);
-      }
-      scanTimerId = setInterval(() => {
-        runFastFaceScan();
-      }, SCAN_INTERVAL_MS);
+      if (scanTimerId) clearInterval(scanTimerId);
+      scanTimerId = setInterval(() => runFastFaceScan(), SCAN_INTERVAL_MS);
     }
-
-    video.addEventListener("play", () => {
-      if (typeof faceapi === "undefined") return;
-      enforceVideoMirror(video, useFrontCamera);
-      syncTurboCanvasAspectRatio();
-      const canvas = document.getElementById("overlay");
-      faceapi.matchDimensions(canvas, {
-        width: video.videoWidth || 1280,
-        height: video.videoHeight || 720
-      });
-      startFastScanLoop();
-    });
 
     function getFastCoordinates() {
       return new Promise((resolve, reject) => {
-        if (isCurrentDeviceGpsBypassed()) {
-          resolve({ latitude: schoolLat, longitude: schoolLng, accuracy: 0 });
-          return;
-        }
-        if (cachedCoords && (Date.now() - cachedCoordsTime < 60000)) {
-          resolve(cachedCoords);
-          return;
-        }
-        if (!navigator.geolocation) {
-          reject(new Error("GPS unsupported"));
-          return;
-        }
+        if (isCurrentDeviceGpsBypassed()) { resolve({ latitude: schoolLat, longitude: schoolLng, accuracy: 0 }); return; }
+        if (cachedCoords && (Date.now() - cachedCoordsTime < 60000)) { resolve(cachedCoords); return; }
+        if (!navigator.geolocation) { reject(new Error("GPS unsupported")); return; }
         navigator.geolocation.getCurrentPosition(
-          pos => {
-            cachedCoords = pos.coords;
-            cachedCoordsTime = Date.now();
-            resolve(pos.coords);
-          },
+          pos => { cachedCoords = pos.coords; cachedCoordsTime = Date.now(); resolve(pos.coords); },
           err => reject(err),
           { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
         );
@@ -2685,13 +1951,8 @@
     async function verifyLocationAndPunch(teacher) {
       const now = Date.now();
       const delayMs = getPunchDelayMs();
+      if (isPunchInFlight[teacher.deviceId]) return;
 
-      // 1. Hard block if a request for this teacher is already running
-      if (isPunchInFlight[teacher.deviceId]) {
-        return;
-      }
-
-      // 2. Check persisted cooldown BEFORE GPS lookup so parallel frames cannot slip through
       const prevPunch = getPersistedLastPunch(teacher.deviceId);
       if (delayMs > 0 && prevPunch > 0 && (now - prevPunch < delayMs)) {
         const waitSec = Math.ceil((delayMs - (now - prevPunch)) / 1000);
@@ -2700,46 +1961,27 @@
         return;
       }
 
-      // 3. Pre-lock immediately before async GPS check
       isPunchInFlight[teacher.deviceId] = true;
-
       const isUniversalClient = getClientMode() === "universal";
       const maxMeters = getMaxCampusMeters();
 
       if (attendanceMode === "Only_Universal" && !isUniversalClient) {
         isPunchInFlight[teacher.deviceId] = false;
-        setStatus("Blocked: Only Universal Kiosk devices allowed. Scanning...", "error", 2000, true);
+        setStatus("Blocked: Only Universal Kiosk devices allowed.", "error", 2000, true);
         return;
       }
 
-      if (isCurrentDeviceGpsBypassed()) {
-        sendAttendanceRealTime(teacher);
-        return;
-      }
+      if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
 
       try {
         const coords = await getFastCoordinates();
-        if (isCurrentDeviceGpsBypassed()) {
-          sendAttendanceRealTime(teacher);
-          return;
-        }
-        const dist = calculateDistanceMeters(
-          schoolLat,
-          schoolLng,
-          coords.latitude,
-          coords.longitude
-        );
+        if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
+        const dist = calculateDistanceMeters(schoolLat, schoolLng, coords.latitude, coords.longitude);
         if (dist <= maxMeters) {
           sendAttendanceRealTime(teacher);
         } else {
           isPunchInFlight[teacher.deviceId] = false;
-          const accText = typeof coords.accuracy === "number" ? ` | GPS Acc: ±${Math.round(coords.accuracy)}m` : "";
-          setStatus(
-            `Outside boundary (${Math.round(dist)}m${accText}). Scanning...`,
-            "error",
-            2000,
-            true
-          );
+          setStatus(`Outside boundary (${Math.round(dist)}m). Scanning...`, "error", 2000, true);
         }
       } catch (e) {
         isPunchInFlight[teacher.deviceId] = false;
@@ -2764,7 +2006,7 @@
         body: JSON.stringify({
           userId: teacher.deviceId,
           teacherName: teacher.name,
-          punchMode: "Face AI",
+          punchMode: "Human AI",
           clientMode: getClientMode(),
           deviceToken: getDeviceToken(),
           isTempUniversal: isTempUniversalActive(),
@@ -2774,15 +2016,8 @@
       .then(res => res.json())
       .then(data => {
         if (data && data.status === "SUCCESS") {
-          const confirmedName = data.name || teacher.name;
-          const punchType = String(data.type || "Marked");
           setPersistedLastPunch(teacher.deviceId, Date.now());
-          setStatus(
-            `<b>${escapeHtml(confirmedName)}</b> — ${escapeHtml(punchType)} at ${escapeHtml(data.time || localTime)}`,
-            "success",
-            STATUS_RESET_AFTER_MS,
-            true
-          );
+          setStatus(`<b>${escapeHtml(data.name || teacher.name)}</b> — ${escapeHtml(data.type || "Marked")} at ${escapeHtml(data.time || localTime)}`, "success", STATUS_RESET_AFTER_MS, true);
         } else if (data && data.message) {
           setStatus(`<b>${escapeHtml(teacher.name)}</b> — ${escapeHtml(data.message)}`, "warn", STATUS_RESET_AFTER_MS, true);
         }
@@ -2796,39 +2031,20 @@
 
     function escapeHtml(s) {
       return String(s === null || s === undefined ? "" : s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
-
-    function escapeAttr(s) {
-      return escapeHtml(s).replace(/'/g, "&#39;");
-    }
+    function escapeAttr(s) { return escapeHtml(s).replace(/'/g, "&#39;"); }
 
     let placementSaveDebounce = null;
     window.addEventListener("resize", () => {
       if (!isSmallPopupUrl()) return;
       clearTimeout(placementSaveDebounce);
-      placementSaveDebounce = setTimeout(() => {
-        saveCurrentWindowPlacement(false, false);
-      }, 400);
+      placementSaveDebounce = setTimeout(() => saveCurrentWindowPlacement(false), 400);
     });
 
-    setInterval(() => {
-      updateCountdownClock();
-    }, 1000);
-
-    setInterval(() => {
-      updateModeLabels();
-      updateAdminTempPinDisplay();
-    }, 30000);
-
-    setInterval(() => {
-      if (isModelLoaded && !isScanBusy && !isSyncing) {
-        fetchConfigAndTeachers(false);
-      }
-    }, AUTO_SYNC_INTERVAL_MS);
+    setInterval(() => updateCountdownClock(), 1000);
+    setInterval(() => { updateModeLabels(); updateAdminTempPinDisplay(); }, 30000);
+    setInterval(() => { if (isModelLoaded && !isScanBusy && !isSyncing) fetchConfigAndTeachers(false); }, AUTO_SYNC_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isModelLoaded && !isSyncing) {
@@ -2838,19 +2054,13 @@
       }
     });
 
-    window.addEventListener("online", () => {
-      if (isModelLoaded && !isSyncing) {
-        fetchConfigAndTeachers(false);
-      }
-    });
+    window.addEventListener("online", () => { if (isModelLoaded && !isSyncing) fetchConfigAndTeachers(false); });
 
     const canStartKioskHere = fitSlimWindowIfPopup();
-    setPopupNameStrip("● Live Scan (2x/sec) — Ready", "neutral");
+    setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
     getDeviceToken();
     updateCountdownClock();
-    if (canStartKioskHere) {
-      loadModels();
-    }
+    if (canStartKioskHere) loadModels();
   </script>
 </body>
 </html>
