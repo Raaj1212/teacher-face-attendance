@@ -230,6 +230,15 @@
           >
             Sync Sheet
           </button>
+          <!-- Smart Desktop Button: Appears ONLY when Mobile Photos are pending -->
+          <button
+            id="btn-process-mobile-photos"
+            type="button"
+            onclick="processPendingMobilePhotos()"
+            class="hidden bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-fuchsia-400 px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg animate-pulse"
+          >
+            ⚡ Process Photos (0)
+          </button>
           <button
             onclick="refreshKiosk()"
             class="bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
@@ -282,7 +291,7 @@
   <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-cyan-600/70 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
       <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
-        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment (Human AI)</h2>
+        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment</h2>
         <button onclick="closeTeacherEnrollModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
       </div>
 
@@ -364,6 +373,18 @@
       <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
         <h2 class="text-lg font-bold text-sky-400">Admin Kiosk Control</h2>
         <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+      </div>
+
+      <!-- Pending Mobile Photos Processor inside Admin -->
+      <div id="admin-pending-box" class="hidden mb-4 bg-fuchsia-950/40 p-3.5 rounded-xl border border-fuchsia-500/60">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 class="text-sm font-semibold text-fuchsia-300">Mobile Uploaded Photos Pending</h3>
+          <span id="admin-pending-count-badge" class="text-xs font-bold bg-fuchsia-700 text-white px-2 py-0.5 rounded-full">0</span>
+        </div>
+        <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो को इस कंप्यूटर पर 1024-पॉइंट AI में प्रोसेस करके सेव करें।</p>
+        <button type="button" onclick="processPendingMobilePhotos()" class="w-full bg-fuchsia-600 hover:bg-fuchsia-500 text-white py-2 rounded-lg text-xs font-bold">
+          ⚡ Process All Mobile Photos Now
+        </button>
       </div>
 
       <!-- Saved Window Mode, Position & Size Control -->
@@ -513,7 +534,7 @@
   </div>
 
   <footer class="w-full text-center pb-1 text-[11px] text-slate-500 border-t border-slate-800 pt-2">
-    Brahmadev Public School • Human.js 1024-Point AI Face Kiosk
+    Brahmadev Public School • Human.js Strict 1024-Point AI Face Kiosk
   </footer>
 
   <script>
@@ -525,12 +546,14 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Human.js 1024-point Cosine Similarity Thresholds (Higher = Stricter)
+    // STRICT Anti-Mismatch Thresholds
     const HUMAN_EMBEDDING_LENGTH = 1024;
-    const SIMILARITY_THRESHOLD = 0.62;
-    const MEAN_SIMILARITY_THRESHOLD = 0.60;
-    const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
-    const REQUIRED_CONSECUTIVE_MATCHES = 2;
+    const SIMILARITY_THRESHOLD = 0.72;
+    const MEAN_SIMILARITY_THRESHOLD = 0.68;
+    const MIN_SAMPLE_SIMILARITY = 0.58;
+    const MIN_MARGIN_BETWEEN_TEACHERS = 0.08;
+    const MIN_FACE_DETECTION_SCORE = 0.70;
+    const REQUIRED_CONSECUTIVE_MATCHES = 3;
     const AUTO_SYNC_INTERVAL_MS = 120000;
     const SCAN_INTERVAL_MS = 450;
     const STATUS_RESET_AFTER_MS = 3000;
@@ -552,6 +575,8 @@
     let human = null;
     let isModelLoaded = false;
     let isModelLoading = false;
+    let isProcessingPending = false;
+    let pendingMobileCount = 0;
     let registeredTeachers = [];
     let preparedTeachers = [];
     let schoolLat = 26.5804989;
@@ -583,11 +608,29 @@
         (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && window.innerWidth <= 900);
     }
 
+    function updatePendingMobileUi() {
+      const btn = document.getElementById("btn-process-mobile-photos");
+      const adminBox = document.getElementById("admin-pending-box");
+      const adminBadge = document.getElementById("admin-pending-count-badge");
+      const show = !isMobileDevice() && pendingMobileCount > 0;
+
+      if (btn) {
+        btn.classList.toggle("hidden", !show);
+        btn.innerText = isProcessingPending
+          ? "⏳ Processing..."
+          : `⚡ Process Photos (${pendingMobileCount})`;
+      }
+      if (adminBox) adminBox.classList.toggle("hidden", !show);
+      if (adminBadge) adminBadge.innerText = String(pendingMobileCount);
+    }
+
     function applyEnrollmentDeviceUI() {
       const mobile = isMobileDevice();
       const quickPreview = document.getElementById("quick-enroll-preview-wrap");
       const adminPreview = document.getElementById("admin-enroll-preview-wrap");
       const quickHint = document.getElementById("quick-enroll-hint");
+      const quickSaveBtn = document.getElementById("quick-btn-save-3-samples");
+      const adminSaveBtn = document.getElementById("btn-save-3-samples");
 
       if (quickPreview) quickPreview.classList.toggle("hidden", mobile);
       if (adminPreview) adminPreview.classList.toggle("hidden", mobile);
@@ -608,10 +651,185 @@
 
       if (quickHint) {
         quickHint.innerHTML = mobile
-          ? "टीचर चुनें और <b>Mobile Camera</b> दबाकर मोबाइल के फुल-स्क्रीन कैमरे से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन फ़ोटो लेकर सेव करें।"
+          ? "टीचर चुनें और <b>Mobile Camera</b> से <b>Front</b>, <b>Left</b>, <b>Right</b> तीन फ़ोटो खींचकर अपलोड करें—फिर कंप्यूटर पर <b>⚡ Process Photos</b> दबा दें।"
           : "टीचर चुनें और <b>Use Webcam</b> से लाइव फ़ोटो लें या <b>Upload</b> से 3 फ़ोटो (Front, Left, Right) सेव करें।";
       }
+      if (quickSaveBtn) {
+        quickSaveBtn.innerText = mobile
+          ? "Upload All 3 Photos to Computer Queue"
+          : "Save All 3 Photos (Front + Left + Right)";
+      }
+      if (adminSaveBtn) {
+        adminSaveBtn.innerText = mobile
+          ? "Upload All 3 Photos to Computer Queue"
+          : "Save All 3 Photos (Front + Left + Right)";
+      }
+      updatePendingMobileUi();
     }
+
+    // ==================== MOBILE ZERO-AI COMPRESSION ====================
+    async function compressMobilePhotoToBase64(file) {
+      let source = null;
+      let objectUrl = null;
+      let origW = 0, origH = 0;
+
+      if (typeof createImageBitmap === "function") {
+        try {
+          source = await createImageBitmap(file);
+          origW = source.width;
+          origH = source.height;
+        } catch (e) { source = null; }
+      }
+      if (!source) {
+        objectUrl = URL.createObjectURL(file);
+        source = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("Could not read photo"));
+          img.src = objectUrl;
+        });
+        origW = source.naturalWidth || source.width;
+        origH = source.naturalHeight || source.height;
+      }
+
+      try {
+        const maxDim = 360;
+        const scale = Math.min(1, maxDim / Math.max(origW, origH));
+        const c = document.createElement("canvas");
+        c.width = Math.max(120, Math.round(origW * scale));
+        c.height = Math.max(120, Math.round(origH * scale));
+        c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+
+        let dataUrl = c.toDataURL("image/jpeg", 0.72);
+        if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.55);
+        if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.42);
+        return dataUrl;
+      } finally {
+        if (source && typeof source.close === "function") source.close();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    // ==================== DESKTOP 1-CLICK PROCESSOR ====================
+    async function extractHumanEmbeddingFromDataUrl(dataUrl) {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error("Corrupt image data"));
+        im.src = dataUrl;
+      });
+
+      const baseW = img.naturalWidth || img.width;
+      const baseH = img.naturalHeight || img.height;
+      const enrollConfig = {
+        face: {
+          enabled: true,
+          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.25 },
+          mesh: { enabled: true },
+          description: { enabled: true }
+        }
+      };
+
+      const angles = [0, 90, 270, 180];
+      for (const angle of angles) {
+        const c = document.createElement("canvas");
+        const isSideways = angle === 90 || angle === 270;
+        c.width = isSideways ? baseH : baseW;
+        c.height = isSideways ? baseW : baseH;
+        const ctx = c.getContext("2d");
+        ctx.save();
+        ctx.translate(c.width / 2, c.height / 2);
+        ctx.rotate((angle * Math.PI) / 180);
+        ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
+        ctx.restore();
+
+        const res = await human.detect(c, enrollConfig);
+        const face = res && res.face && res.face[0];
+        if (face && face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
+          return Array.from(face.embedding);
+        }
+      }
+      return null;
+    }
+
+    async function processPendingMobilePhotos() {
+      if (isMobileDevice()) {
+        alert("कृपया यह बटन कंप्यूटर पर दबाएँ।");
+        return;
+      }
+      if (!isModelLoaded || !human) {
+        alert("Wait for Human AI models to finish loading on computer...");
+        return;
+      }
+      if (isProcessingPending) return;
+      isProcessingPending = true;
+      updatePendingMobileUi();
+      setStatus("⏳ Fetching mobile uploaded photos...", "warn", 0, true);
+
+      try {
+        const res = await fetch(WEB_APP_URL + "?action=getPendingFaces&_t=" + Date.now(), { cache: "no-store" });
+        const data = await res.json();
+        const items = (data && data.status === "SUCCESS" && Array.isArray(data.pending)) ? data.pending : [];
+
+        if (items.length === 0) {
+          pendingMobileCount = 0;
+          updatePendingMobileUi();
+          setStatus("No pending mobile photos found.", "success", 2500, true);
+          return;
+        }
+
+        let successCount = 0;
+        let failedNames = [];
+
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const label = item.name || ("ID " + item.deviceId);
+          setStatus(`⏳ Processing (${i + 1}/${items.length}): <b>${escapeHtml(label)}</b>...`, "warn", 0, true);
+
+          const eFront = await extractHumanEmbeddingFromDataUrl(item.frontImg);
+          const eLeft = await extractHumanEmbeddingFromDataUrl(item.leftImg);
+          const eRight = await extractHumanEmbeddingFromDataUrl(item.rightImg);
+
+          if (!eFront || !eLeft || !eRight) {
+            failedNames.push(label);
+            continue;
+          }
+
+          const saveRes = await fetch(WEB_APP_URL, {
+            method: "POST",
+            keepalive: true,
+            body: JSON.stringify({
+              action: "enrollFace",
+              userId: item.deviceId,
+              faceDescriptor: JSON.stringify([eFront, eLeft, eRight])
+            })
+          });
+          const saveJson = await saveRes.json();
+          if (saveJson && saveJson.status === "SUCCESS") {
+            successCount++;
+          } else {
+            failedNames.push(label);
+          }
+        }
+
+        await fetchConfigAndTeachers(false);
+        if (failedNames.length > 0) {
+          const msg = `Processed ${successCount} teacher(s). Failed (unclear photo): ${failedNames.join(", ")}`;
+          setStatus(msg, "warn", 6000, true);
+          alert(msg);
+        } else {
+          const msg = `✓ All ${successCount} mobile teacher photo(s) processed & saved!`;
+          setStatus(msg, "success", 4000, true);
+          alert(msg);
+        }
+      } catch (err) {
+        setStatus("Process error: " + err.message, "error", 4000, true);
+      } finally {
+        isProcessingPending = false;
+        updatePendingMobileUi();
+      }
+    }
+    // ===================================================================
 
     function resetCandidateStreak() {
       candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
@@ -772,6 +990,11 @@
       });
     }
 
+    function getTeacherNameById(devId) {
+      const found = registeredTeachers.find(t => String(t.deviceId) === String(devId));
+      return found ? found.name : ("Teacher " + devId);
+    }
+
     function attachStreamToPreview(videoEl) {
       if (!videoEl || isMobileDevice()) return;
       if (currentStream) {
@@ -785,10 +1008,7 @@
 
     function detachStreamFromPreview(videoEl) {
       if (!videoEl) return;
-      try {
-        videoEl.pause();
-        videoEl.srcObject = null;
-      } catch (e) {}
+      try { videoEl.pause(); videoEl.srcObject = null; } catch (e) {}
     }
 
     function openTeacherEnrollAccess() {
@@ -821,6 +1041,11 @@
           : "text-center text-xs font-semibold mt-2 text-amber-300";
     }
 
+    function isSlotReady(val) {
+      if (isMobileDevice()) return typeof val === "string" && val.startsWith("data:image/");
+      return Array.isArray(val) && val.length === HUMAN_EMBEDDING_LENGTH;
+    }
+
     function updateQuickAngleBadges() {
       [
         { key: "front", id: "quick-badge-front", cardId: "quick-card-front" },
@@ -829,9 +1054,9 @@
       ].forEach(item => {
         const badge = document.getElementById(item.id);
         const card = document.getElementById(item.cardId);
-        const done = Array.isArray(quickCapturedSlots[item.key]) && quickCapturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
+        const done = isSlotReady(quickCapturedSlots[item.key]);
         if (badge) {
-          badge.innerText = done ? "✓ Done" : "Pending";
+          badge.innerText = done ? "✓ Ready" : "Pending";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
         }
         if (card) {
@@ -855,84 +1080,18 @@
     function triggerQuickPhotoAttach(inputId) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      if (!isMobileDevice() && (!isModelLoaded || !human)) {
+        setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
+        return;
+      }
       const inp = document.getElementById(inputId);
       if (inp) { inp.value = ""; inp.click(); }
     }
 
-    // Mobile-safe face extraction (WASM/CPU backend + EXIF rotation + 4-angle fallback)
+    // Desktop file upload face extraction
     async function extractHumanEmbeddingFromFile(file) {
-      let source = null;
-      let objectUrl = null;
-      let origW = 0;
-      let origH = 0;
-
-      if (typeof createImageBitmap === "function") {
-        try {
-          source = await createImageBitmap(file);
-          origW = source.width;
-          origH = source.height;
-        } catch (e) {
-          source = null;
-        }
-      }
-
-      if (!source) {
-        objectUrl = URL.createObjectURL(file);
-        source = await new Promise((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = () => reject(new Error("Could not decode image"));
-          img.src = objectUrl;
-        });
-        origW = source.naturalWidth || source.width;
-        origH = source.naturalHeight || source.height;
-      }
-
-      const maxDim = isMobileDevice() ? 480 : 640;
-      const scale = Math.min(1, maxDim / Math.max(origW, origH));
-      const baseW = Math.max(160, Math.round(origW * scale));
-      const baseH = Math.max(160, Math.round(origH * scale));
-
-      const enrollConfig = {
-        face: {
-          enabled: true,
-          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.25 },
-          mesh: { enabled: true },
-          description: { enabled: true }
-        }
-      };
-
-      const angles = [0, 90, 270, 180];
-      let foundEmbedding = null;
-
-      try {
-        for (const angle of angles) {
-          const c = document.createElement("canvas");
-          const isSideways = angle === 90 || angle === 270;
-          c.width = isSideways ? baseH : baseW;
-          c.height = isSideways ? baseW : baseH;
-          const ctx = c.getContext("2d");
-
-          ctx.save();
-          ctx.translate(c.width / 2, c.height / 2);
-          ctx.rotate((angle * Math.PI) / 180);
-          ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
-          ctx.restore();
-
-          const res = await human.detect(c, enrollConfig);
-          const face = res && res.face && res.face[0];
-          if (face && face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
-            foundEmbedding = Array.from(face.embedding);
-            break;
-          }
-        }
-      } finally {
-        if (source && typeof source.close === "function") source.close();
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-      }
-
-      return foundEmbedding;
+      const dataUrl = await compressMobilePhotoToBase64(file);
+      return await extractHumanEmbeddingFromDataUrl(dataUrl);
     }
 
     // Desktop USB Webcam Direct Capture
@@ -946,8 +1105,7 @@
       const c = document.createElement("canvas");
       c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
       c.height = Math.max(160, Math.round(sourceVideo.videoHeight * scale));
-      const ctx = c.getContext("2d");
-      ctx.drawImage(sourceVideo, 0, 0, c.width, c.height);
+      c.getContext("2d").drawImage(sourceVideo, 0, 0, c.width, c.height);
 
       const res = await human.detect(c);
       const face = res && res.face && res.face[0];
@@ -987,16 +1145,25 @@
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
       updateQuickAngleBadges();
-      setQuickEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+
       try {
-        const embedding = await extractHumanEmbeddingFromFile(file);
-        if (!embedding) {
-          setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
-          return;
+        if (isMobileDevice()) {
+          setQuickEnrollStatusText(`Preparing ${photoLabel}...`, "neutral");
+          const b64 = await compressMobilePhotoToBase64(file);
+          quickCapturedSlots[angleKey] = b64;
+          updateQuickAngleBadges();
+          setQuickEnrollStatusText(`${photoLabel} ready!`, "success");
+        } else {
+          setQuickEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+          const embedding = await extractHumanEmbeddingFromFile(file);
+          if (!embedding) {
+            setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
+            return;
+          }
+          quickCapturedSlots[angleKey] = embedding;
+          updateQuickAngleBadges();
+          setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
-        quickCapturedSlots[angleKey] = embedding;
-        updateQuickAngleBadges();
-        setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
       } catch (err) {
         setQuickEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
       }
@@ -1006,10 +1173,38 @@
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [quickCapturedSlots.front, quickCapturedSlots.left, quickCapturedSlots.right];
-      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
+      if (!samples.every(s => isSlotReady(s))) {
         setQuickEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
         return;
       }
+
+      if (isMobileDevice()) {
+        setQuickEnrollStatusText("Uploading 3 photos to Google Sheet...", "neutral");
+        fetch(WEB_APP_URL, {
+          method: "POST",
+          keepalive: true,
+          body: JSON.stringify({
+            action: "uploadPendingFace",
+            userId: teacherId,
+            teacherName: getTeacherNameById(teacherId),
+            frontImg: quickCapturedSlots.front,
+            leftImg: quickCapturedSlots.left,
+            rightImg: quickCapturedSlots.right
+          })
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.status === "SUCCESS") {
+            resetQuickCapturedSamples();
+            setQuickEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर 'Process Photos' दबाएँ।", "success");
+          } else {
+            setQuickEnrollStatusText((data && data.message) || "Upload failed.", "error");
+          }
+        })
+        .catch(err => setQuickEnrollStatusText("Network error: " + err.message, "error"));
+        return;
+      }
+
       setQuickEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
       fetch(WEB_APP_URL, {
         method: "POST",
@@ -1466,9 +1661,9 @@
       ].forEach(item => {
         const badge = document.getElementById(item.id);
         const card = document.getElementById(item.cardId);
-        const done = Array.isArray(capturedSlots[item.key]) && capturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
+        const done = isSlotReady(capturedSlots[item.key]);
         if (badge) {
-          badge.innerText = done ? "✓ Done" : "Pending";
+          badge.innerText = done ? "✓ Ready" : "Pending";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
         }
         if (card) {
@@ -1492,7 +1687,10 @@
     function triggerPhotoAttach(inputId) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      if (!isMobileDevice() && (!isModelLoaded || !human)) {
+        setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
+        return;
+      }
       const inp = document.getElementById(inputId);
       if (inp) { inp.value = ""; inp.click(); }
     }
@@ -1527,16 +1725,25 @@
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
       updateAngleBadges();
-      setEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+
       try {
-        const embedding = await extractHumanEmbeddingFromFile(file);
-        if (!embedding) {
-          setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
-          return;
+        if (isMobileDevice()) {
+          setEnrollStatusText(`Preparing ${photoLabel}...`, "neutral");
+          const b64 = await compressMobilePhotoToBase64(file);
+          capturedSlots[angleKey] = b64;
+          updateAngleBadges();
+          setEnrollStatusText(`${photoLabel} ready!`, "success");
+        } else {
+          setEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+          const embedding = await extractHumanEmbeddingFromFile(file);
+          if (!embedding) {
+            setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
+            return;
+          }
+          capturedSlots[angleKey] = embedding;
+          updateAngleBadges();
+          setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
-        capturedSlots[angleKey] = embedding;
-        updateAngleBadges();
-        setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
       } catch (err) {
         setEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
       }
@@ -1909,34 +2116,37 @@
       updateModeLabels();
     }
 
-    function fetchConfigAndTeachers(showSyncToast) {
+    async function fetchConfigAndTeachers(showSyncToast) {
       if (!WEB_APP_URL || WEB_APP_URL.indexOf("http") !== 0) return;
       if (isSyncing) return;
       isSyncing = true;
       if (showSyncToast) setStatus("Syncing sheet...", "neutral", 1500, false);
 
-      fetch(WEB_APP_URL + "?action=getTeachers&_t=" + Date.now(), { cache: "no-store" })
-        .then(res => res.json())
-        .then(data => {
-          if (data && data.status === "SUCCESS") {
-            registeredTeachers = data.teachers || [];
-            rebuildPreparedTeachers();
-            if (data.attendanceMode) attendanceMode = data.attendanceMode;
-            if (data.schoolLat !== undefined && !isNaN(parseFloat(data.schoolLat))) schoolLat = parseFloat(data.schoolLat);
-            if (data.schoolLng !== undefined && !isNaN(parseFloat(data.schoolLng))) schoolLng = parseFloat(data.schoolLng);
-            if (data.universalDevices) syncUniversalDevicesFromServer(data.universalDevices);
-            if (data.tempPin !== undefined) {
-              syncedTempPin = String(data.tempPin || "");
-              syncedTempPinExpires = parseInt(data.tempPinExpires || "0", 10) || 0;
-              updateAdminTempPinDisplay();
-            }
-            updateModeLabels();
-            populateTeacherDropdowns();
-            if (showSyncToast) setStatus("Sheet synced! Live Focus Scan active.", "success", 1800, false);
+      try {
+        const res = await fetch(WEB_APP_URL + "?action=getTeachers&_t=" + Date.now(), { cache: "no-store" });
+        const data = await res.json();
+        if (data && data.status === "SUCCESS") {
+          registeredTeachers = data.teachers || [];
+          rebuildPreparedTeachers();
+          pendingMobileCount = parseInt(data.pendingMobileCount || "0", 10) || 0;
+          updatePendingMobileUi();
+          if (data.attendanceMode) attendanceMode = data.attendanceMode;
+          if (data.schoolLat !== undefined && !isNaN(parseFloat(data.schoolLat))) schoolLat = parseFloat(data.schoolLat);
+          if (data.schoolLng !== undefined && !isNaN(parseFloat(data.schoolLng))) schoolLng = parseFloat(data.schoolLng);
+          if (data.universalDevices) syncUniversalDevicesFromServer(data.universalDevices);
+          if (data.tempPin !== undefined) {
+            syncedTempPin = String(data.tempPin || "");
+            syncedTempPinExpires = parseInt(data.tempPinExpires || "0", 10) || 0;
+            updateAdminTempPinDisplay();
           }
-        })
-        .catch(() => {})
-        .finally(() => { isSyncing = false; });
+          updateModeLabels();
+          populateTeacherDropdowns();
+          if (showSyncToast) setStatus("Sheet synced! Live Focus Scan active.", "success", 1800, false);
+        }
+      } catch (e) {
+      } finally {
+        isSyncing = false;
+      }
     }
 
     function bindUniversalDevice() {
@@ -1967,10 +2177,38 @@
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [capturedSlots.front, capturedSlots.left, capturedSlots.right];
-      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
+      if (!samples.every(s => isSlotReady(s))) {
         setEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
         return;
       }
+
+      if (isMobileDevice()) {
+        setEnrollStatusText("Uploading 3 photos to Google Sheet...", "neutral");
+        fetch(WEB_APP_URL, {
+          method: "POST",
+          keepalive: true,
+          body: JSON.stringify({
+            action: "uploadPendingFace",
+            userId: teacherId,
+            teacherName: getTeacherNameById(teacherId),
+            frontImg: capturedSlots.front,
+            leftImg: capturedSlots.left,
+            rightImg: capturedSlots.right
+          })
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.status === "SUCCESS") {
+            resetCapturedSamples();
+            setEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर 'Process Photos' दबाएँ।", "success");
+          } else {
+            setEnrollStatusText((data && data.message) || "Upload failed.", "error");
+          }
+        })
+        .catch(err => setEnrollStatusText("Network error: " + err.message, "error"));
+        return;
+      }
+
       setEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
       fetch(WEB_APP_URL, {
         method: "POST",
@@ -2018,8 +2256,8 @@
         filter: { enabled: false },
         face: {
           enabled: true,
-          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.50 },
-          mesh: { enabled: true },
+          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.55 },
+          mesh: { enabled: !isMobileDevice() },
           iris: { enabled: false },
           description: { enabled: true },
           emotion: { enabled: false },
@@ -2043,12 +2281,13 @@
       updateModeLabels();
       if (!isCurrentDeviceGpsBypassed()) startBackgroundGpsWatcher();
 
+      fetchConfigAndTeachers(false);
+
       try {
-        loadingBox.innerText = "Loading Human AI Engine (1024-pt)...";
+        loadingBox.innerText = "Loading Human AI Engine (Strict 1024-pt)...";
         await ensureHumanScript();
         const HumanCtor = window.Human.Human || window.Human.default || window.Human;
 
-        // Mobile uses WASM/CPU so Android WebGL never drops the 1024-pt embedding; Desktop uses fast WebGL
         const preferredBackends = isMobileDevice() ? ["wasm", "cpu"] : ["webgl", "wasm", "cpu"];
         let activeBackend = "";
         let lastErr = null;
@@ -2068,10 +2307,9 @@
         if (!human) throw lastErr || new Error("Failed to initialize Human AI backend");
 
         isModelLoaded = true;
-        loadingBox.innerText = `Human AI Ready (${activeBackend.toUpperCase()} • 1024-pt)`;
+        loadingBox.innerText = `Human AI Ready (${activeBackend.toUpperCase()} • Strict Mode)`;
         loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
         startCamera();
-        fetchConfigAndTeachers(false);
       } catch (err) {
         loadingBox.innerText = "Model load error: " + err.message;
         loadingBox.className = "text-red-400 font-medium text-xs mb-2 text-center";
@@ -2086,6 +2324,7 @@
         !isModelLoaded ||
         !human ||
         isScanBusy ||
+        isProcessingPending ||
         Date.now() < globalScanPauseUntil ||
         video.readyState < 2 ||
         video.paused ||
@@ -2131,6 +2370,13 @@
           face.box[3] * invScale
         ];
 
+        const detScore = typeof face.score === "number" ? face.score : (face.boxScore || 1);
+        if (detScore < MIN_FACE_DETECTION_SCORE) {
+          resetCandidateStreak();
+          drawLiveFocusBox(scaledBox, "Come Closer...", "#38bdf8");
+          return;
+        }
+
         if (preparedTeachers.length === 0) {
           drawLiveFocusBox(scaledBox, "Enroll Face First (123)", "#f59e0b");
           updateLiveScanVisual("No Human AI faces enrolled yet", true);
@@ -2142,33 +2388,41 @@
           return;
         }
 
-        const teacherScores = [];
+        const allScores = [];
         for (let i = 0; i < preparedTeachers.length; i++) {
           const t = preparedTeachers[i];
           let maxSim = 0;
+          let minSim = 1;
           for (let j = 0; j < t.descriptors.length; j++) {
             const sim = cosineSimilarity(face.embedding, t.descriptors[j]);
             if (sim > maxSim) maxSim = sim;
+            if (sim < minSim) minSim = sim;
           }
           const meanSim = t.meanDescriptor
             ? cosineSimilarity(face.embedding, t.meanDescriptor)
             : maxSim;
 
-          const combinedScore = (maxSim * 0.55) + (meanSim * 0.45);
-          if (maxSim >= SIMILARITY_THRESHOLD && meanSim >= MEAN_SIMILARITY_THRESHOLD) {
-            teacherScores.push({ teacher: t, maxSim, meanSim, score: combinedScore });
-          }
+          const combinedScore = (maxSim * 0.50) + (meanSim * 0.50);
+          allScores.push({ teacher: t, maxSim, minSim, meanSim, score: combinedScore });
         }
 
-        teacherScores.sort((a, b) => b.score - a.score);
+        allScores.sort((a, b) => b.score - a.score);
 
-        const topMatch = teacherScores[0] || null;
-        const runnerUpMatch = teacherScores[1] || null;
-        const hasSafeMargin = !runnerUpMatch || (topMatch.score - runnerUpMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+        const topMatch = allScores[0] || null;
+        const runnerUpMatch = allScores[1] || null;
 
-        if (topMatch && hasSafeMargin) {
+        const passesThresholds =
+          topMatch &&
+          topMatch.maxSim >= SIMILARITY_THRESHOLD &&
+          topMatch.meanSim >= MEAN_SIMILARITY_THRESHOLD &&
+          topMatch.minSim >= MIN_SAMPLE_SIMILARITY;
+
+        const hasSafeMargin =
+          !runnerUpMatch || (topMatch.score - runnerUpMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+
+        if (passesThresholds && hasSafeMargin) {
           const nowTs = Date.now();
-          if (candidateStreak.deviceId === topMatch.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1600) {
+          if (candidateStreak.deviceId === topMatch.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1800) {
             candidateStreak.count += 1;
           } else {
             candidateStreak = { deviceId: topMatch.teacher.deviceId, count: 1, lastSeenAt: nowTs };
@@ -2182,7 +2436,7 @@
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(scaledBox, `Checking ${topMatch.teacher.name}...`, "#facc15");
+            drawLiveFocusBox(scaledBox, `Verifying ${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES}...`, "#facc15");
             updateLiveScanVisual(`Verifying ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
@@ -2311,17 +2565,17 @@
 
     setInterval(() => updateCountdownClock(), 1000);
     setInterval(() => { updateModeLabels(); updateAdminTempPinDisplay(); }, 30000);
-    setInterval(() => { if (isModelLoaded && !isScanBusy && !isSyncing) fetchConfigAndTeachers(false); }, AUTO_SYNC_INTERVAL_MS);
+    setInterval(() => { if (isModelLoaded && !isScanBusy && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false); }, AUTO_SYNC_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && isModelLoaded && !isSyncing) {
+      if (!document.hidden && isModelLoaded && !isSyncing && !isProcessingPending) {
         updateModeLabels();
         updateCountdownClock();
         fetchConfigAndTeachers(false);
       }
     });
 
-    window.addEventListener("online", () => { if (isModelLoaded && !isSyncing) fetchConfigAndTeachers(false); });
+    window.addEventListener("online", () => { if (isModelLoaded && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false); });
 
     const canStartKioskHere = fitSlimWindowIfPopup();
     setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
