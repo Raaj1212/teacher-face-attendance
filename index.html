@@ -1,4 +1,866 @@
-// Mobile-safe face extraction: handles EXIF rotation, low RAM, and auto-rotates if sideways
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Brahmadev Public School - Smart Face Attendance Kiosk (Human.js)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script id="human-script" src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
+  <style>
+    body {
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 100vh;
+    }
+    video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 100%;
+      min-height: 100%;
+      object-fit: cover;
+      object-position: center center;
+      transition: transform 0.1s ease;
+    }
+    canvas#overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    /* Compact Popup / Slim Mode */
+    body.popup-mode {
+      padding: 4px !important;
+      min-height: 100vh !important;
+      height: 100vh !important;
+      justify-content: center !important;
+      align-items: center !important;
+      overflow: hidden !important;
+    }
+    body.popup-mode header,
+    body.popup-mode footer,
+    body.popup-mode #loading-box {
+      display: none !important;
+    }
+    body.popup-mode main {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      flex-grow: 1 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      position: relative !important;
+      gap: 4px;
+    }
+    body.popup-mode .cam-frame {
+      width: 220px !important;
+      height: 185px !important;
+      margin: 0 auto !important;
+      flex-shrink: 0 !important;
+      background: #020617 !important;
+    }
+    body.popup-mode .cam-frame video {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-width: 100% !important;
+      min-height: 100% !important;
+      object-fit: cover !important;
+      object-position: center center !important;
+    }
+    body.popup-mode #popup-live-name-strip {
+      display: block !important;
+      width: 100%;
+      max-width: 225px;
+      z-index: 25;
+      text-align: center;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(15, 23, 42, 0.94);
+      color: #bae6fd;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease;
+    }
+    body.popup-mode .popup-fold-wrap {
+      position: fixed;
+      bottom: 4px;
+      left: 4px;
+      right: 4px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    body.popup-mode .popup-fold-drawer {
+      display: none;
+      width: 100%;
+      max-width: 290px;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75);
+    }
+    body.popup-mode.controls-open .popup-fold-drawer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    body.popup-mode.controls-open .cam-frame {
+      transform: translateY(-38px) scale(0.84);
+    }
+    body.popup-mode.controls-open #popup-live-name-strip {
+      transform: translateY(-34px);
+    }
+    body.popup-mode .popup-fold-drawer .bar-controls,
+    body.popup-mode .popup-fold-drawer .temp-pin-row,
+    body.popup-mode .popup-fold-drawer #status-card {
+      margin-top: 0 !important;
+    }
+  </style>
+</head>
+<body class="p-4 flex flex-col items-center justify-between">
+
+  <!-- Header -->
+  <header class="text-center w-full py-2 relative pr-10">
+    <h1 class="text-xl font-bold text-sky-400">Brahmadev Public School</h1>
+    <p id="device-mode-label" class="text-xs text-slate-400 break-words">Face Attendance Kiosk (30m GPS Active)</p>
+    <p id="temp-countdown-clock" class="hidden text-xs font-mono font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-500/50 rounded-full px-3 py-0.5 inline-block mt-1">
+      ⏳ 00:00:00
+    </p>
+    <p id="policy-badge" class="text-[11px] text-amber-300 mt-0.5">Mode: Syncing...</p>
+    <button
+      onclick="openAdminModal()"
+      title="Admin Settings"
+      class="absolute top-2 right-0 bg-slate-800 hover:bg-slate-700 p-2 rounded-full border border-slate-700 text-sm"
+    >⚙️</button>
+  </header>
+
+  <!-- Scanner Area -->
+  <main class="flex flex-col items-center justify-center relative w-full max-w-sm flex-grow my-2">
+    <div id="loading-box" class="text-sky-300 font-medium text-xs mb-2 text-center">
+      Human AI Models Loading...
+    </div>
+
+    <div id="cam-frame" class="cam-frame relative w-[250px] h-[210px] bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500 transition-transform duration-150">
+      <video id="webcam" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+
+      <!-- Top Lens Guide & Live Scan Pulse Inside Frame -->
+      <div class="absolute top-1.5 inset-x-1.5 z-10 pointer-events-none flex justify-center">
+        <span id="live-scan-pill" class="bg-slate-950/80 text-sky-200 border border-sky-500/40 px-2 py-0.5 rounded-full text-[9px] font-medium">
+          ● Live Focus Scan
+        </span>
+      </div>
+
+      <!-- Bottom Live Name & Status Inside Frame -->
+      <div
+        id="frame-overlay-status"
+        class="hidden absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-emerald-500/60 text-center text-[11px] font-bold text-emerald-300 shadow-lg"
+      ></div>
+    </div>
+
+    <!-- Dedicated Live Teacher Name Strip in Popup Mode -->
+    <div id="popup-live-name-strip" class="hidden">
+      ● Live Focus Scan — Ready
+    </div>
+
+    <!-- Foldable Wrap -->
+    <div id="popup-fold-wrap" class="popup-fold-wrap w-full">
+      <div class="flex items-center gap-1 justify-center">
+        <button
+          id="btn-toggle-fold"
+          type="button"
+          onclick="togglePopupControlsDrawer()"
+          class="hidden bg-slate-800/95 hover:bg-slate-700 text-sky-300 border border-sky-500/50 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shadow"
+        >
+          ▾ Controls
+        </button>
+        <button
+          id="btn-save-win-pos"
+          type="button"
+          onclick="saveCurrentWindowPlacement(true, false)"
+          title="Pin current mode, position, and size"
+          class="hidden bg-emerald-950/95 hover:bg-emerald-900 text-emerald-300 border border-emerald-500/50 px-2 py-0.5 rounded-full text-[10px] font-semibold shadow"
+        >
+          📌 Pin State
+        </button>
+      </div>
+
+      <div id="popup-fold-drawer" class="popup-fold-drawer w-full">
+        <div class="bar-controls flex items-center gap-2 mt-2.5 flex-wrap justify-center">
+          <button
+            onclick="switchCamera()"
+            class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            Front / Back Camera
+          </button>
+          <button
+            type="button"
+            onclick="openTeacherEnrollAccess()"
+            class="bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border border-cyan-500/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            📸 Enroll Face
+          </button>
+          <button
+            onclick="syncSheetNow()"
+            class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            Sync Sheet
+          </button>
+          <button
+            onclick="refreshKiosk()"
+            class="bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            Refresh
+          </button>
+          <button
+            type="button"
+            onclick="openAdminModal()"
+            title="Admin Settings"
+            class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+          >⚙️</button>
+        </div>
+
+        <!-- Temporary Universal Activation, Request PIN & Slim Pop-up Buttons -->
+        <div class="temp-pin-row mt-2 flex items-center gap-2 justify-center flex-wrap">
+          <button
+            id="btn-temp-universal"
+            onclick="openTempPinModal()"
+            class="bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            🔑 Temp Universal (4-Digit PIN)
+          </button>
+          <button
+            type="button"
+            onclick="requestNewTempPinToSheet()"
+            class="bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-600/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            Request PIN
+          </button>
+          <button
+            id="btn-open-popup"
+            type="button"
+            onclick="launchSlimPopup()"
+            title="Open Slim Pop-up Window"
+            class="bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            🗗 Pop-up
+          </button>
+        </div>
+
+        <div id="status-card" class="mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full">
+          <span id="status-text" class="text-sm font-medium text-amber-400">Camera initializing...</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Standalone Teacher Face Enrollment Modal (PIN: 123) -->
+  <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-cyan-600/70 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
+        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment (Human AI)</h2>
+        <button onclick="closeTeacherEnrollModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+      </div>
+
+      <p id="quick-enroll-hint" class="text-xs text-slate-400 mb-3">
+        टीचर चुनें और <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन साफ़ फ़ोटो लेकर सेव करें।
+      </p>
+
+      <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
+      <select
+        id="quick-enroll-teacher-select"
+        onchange="resetQuickCapturedSamples()"
+        class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3"
+      >
+        <option value="">-- Loading teachers --</option>
+      </select>
+
+      <!-- Desktop Only: Live Webcam Preview -->
+      <div id="quick-enroll-preview-wrap" class="relative w-full h-40 bg-black rounded-xl overflow-hidden border border-cyan-500/50 mb-3">
+        <video id="quick-enroll-video" autoplay muted playsinline></video>
+        <span class="absolute top-1.5 left-2 bg-slate-950/80 text-cyan-300 text-[10px] px-2 py-0.5 rounded-full border border-cyan-500/40">
+          ● Live Webcam Preview
+        </span>
+      </div>
+
+      <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
+      <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
+      <input id="quick-file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('right', this)">
+
+      <div class="grid grid-cols-3 gap-2 mb-3">
+        <!-- Front -->
+        <div id="quick-card-front" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('front')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+        </div>
+        <!-- Left -->
+        <div id="quick-card-left" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('left')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+        </div>
+        <!-- Right -->
+        <div id="quick-card-right" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('right')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+        </div>
+      </div>
+
+      <button id="quick-btn-save-3-samples" type="button" onclick="saveQuickThreeFaceSamples()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white py-2.5 rounded-lg text-xs font-semibold">
+        Save All 3 Photos (Front + Left + Right)
+      </button>
+      <p id="quick-enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
+    </div>
+  </div>
+
+  <!-- Custom Temp 4-Digit PIN Modal -->
+  <div id="temp-pin-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-emerald-600/70 w-full max-w-xs p-5 rounded-2xl shadow-2xl">
+      <div class="flex justify-between items-center mb-2 border-b border-slate-800 pb-2">
+        <h3 id="temp-modal-title" class="text-sm font-bold text-emerald-300">Temp Universal (12h 0m • No GPS)</h3>
+        <button onclick="closeTempPinModal()" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">
+        Enter 4-Digit Temporary Universal PIN, or tap <b>Request PIN</b> to generate and save a new PIN in Google Sheet.
+      </p>
+      <input id="temp-pin-input" type="tel" inputmode="numeric" maxlength="4" placeholder="4-Digit PIN (e.g. 4829)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-center text-base font-bold tracking-widest text-white mb-3">
+      <div class="grid grid-cols-2 gap-2 mb-2">
+        <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white py-2 rounded-lg text-xs font-semibold">Request PIN</button>
+        <button id="btn-activate-temp-pin" type="button" onclick="submitTempUniversalPin()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold">Activate (12h)</button>
+      </div>
+      <p id="temp-pin-modal-msg" class="text-[11px] text-center text-amber-300 mt-1.5"></p>
+    </div>
+  </div>
+
+  <!-- Admin Modal -->
+  <div id="admin-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
+        <h2 class="text-lg font-bold text-sky-400">Admin Kiosk Control</h2>
+        <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+      </div>
+
+      <!-- Saved Window Mode, Position & Size Control -->
+      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 class="text-sm font-semibold text-indigo-300">Pinned Mode, Position &amp; Size</h3>
+          <button type="button" onclick="resetSavedWindowPlacement()" class="text-[11px] text-rose-300 underline">Reset Default</button>
+        </div>
+        <p id="admin-win-pos-info" class="text-[11px] text-slate-300 mb-2">Small (276×353)</p>
+        <button type="button" onclick="saveCurrentWindowPlacement(true, false)" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">
+          📌 Pin Current Mode, Position &amp; Size
+        </button>
+      </div>
+
+      <!-- Temp Universal Timer -->
+      <div class="mb-4 bg-indigo-950/40 p-3.5 rounded-xl border border-indigo-500/60">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 class="text-sm font-semibold text-indigo-300">Temp Universal Time (Hours / Minutes)</h3>
+          <span id="admin-live-countdown" class="text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40">--:--:--</span>
+        </div>
+        <p class="text-[11px] text-slate-300 mb-2.5">जितने घंटे या मिनट सेट करेंगे, पिन से Universal एक्टिव होने पर उतने समय की उल्टी गिनती शुरू हो जाएगी।</p>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Hours (घंटे)</label>
+            <input id="temp-hours-input" type="number" min="0" max="168" step="1" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Minutes (मिनट)</label>
+            <input id="temp-minutes-input" type="number" min="0" max="59" step="1" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="saveTempUniversalDuration()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">Save Time</button>
+          <button type="button" onclick="stopTempUniversalNow()" class="bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-3 py-2 rounded-lg text-xs font-semibold">Stop Now</button>
+        </div>
+        <p id="temp-duration-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
+      </div>
+
+      <!-- Current 4-Digit Temp Universal PIN Viewer -->
+      <div class="mb-4 bg-emerald-950/40 p-3.5 rounded-xl border border-emerald-600/60">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 class="text-sm font-semibold text-emerald-300">Temp Universal PIN (Sheet Synced)</h3>
+          <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold">Request PIN</button>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2">
+          <div>
+            <span class="text-[10px] text-slate-400 block">Active 4-Digit PIN (From Sheet):</span>
+            <span id="admin-current-temp-pin" class="text-2xl font-extrabold tracking-widest text-emerald-400">----</span>
+          </div>
+          <div class="text-right">
+            <span id="admin-temp-pin-expiry" class="text-[10px] text-amber-300 block">Syncing...</span>
+            <button type="button" onclick="syncSheetNow()" class="text-[10px] text-sky-400 underline mt-0.5">Sync Sheet Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Same-Teacher Punch Delay Settings -->
+      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 class="text-sm font-semibold text-sky-300">Same-Teacher Punch Delay (Seconds)</h3>
+          <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer select-none">
+            <input id="punch-delay-enabled" type="checkbox" checked onchange="togglePunchDelayCheckbox(this.checked)" class="w-4 h-4 accent-sky-500 rounded">
+            <span>Enable Delay</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="punch-delay-input" type="number" min="0" max="3600" step="1" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          <button onclick="savePunchDelaySetting()" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Delay</button>
+        </div>
+        <p id="punch-delay-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
+      </div>
+
+      <!-- GPS Radius Settings -->
+      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+        <h3 class="text-sm font-semibold text-amber-400 mb-1">GPS Radius Setting (Meters)</h3>
+        <div class="flex items-center gap-2">
+          <input id="gps-radius-input" type="number" min="5" max="5000" step="1" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+          <button onclick="saveGpsRadius()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Meters</button>
+        </div>
+        <p id="gps-radius-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
+      </div>
+
+      <!-- Universal Binding & Device GPS Bypass List -->
+      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+        <h3 class="text-sm font-semibold text-emerald-400 mb-1">Permanent Universal Kiosk Binding &amp; GPS Control</h3>
+        <input id="universal-label-input" type="text" placeholder="Device Label (e.g. Office / Gate Kiosk)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
+        <input id="universal-pin-input" type="password" value="bps1234" placeholder="Universal PIN (bps1234)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
+        <button onclick="bindUniversalDevice()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold mb-3">Bind as Permanent Universal Device (No GPS)</button>
+        <div class="border-t border-slate-700 pt-2.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-sky-300">Universal Devices List</span>
+            <span class="text-[10px] text-slate-400">Unticked = No GPS | Delete = Remove</span>
+          </div>
+          <div id="universal-devices-list" class="space-y-2 max-h-44 overflow-y-auto">
+            <p class="text-xs text-slate-400">No universal devices bound yet.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Face Enrollment inside Admin -->
+      <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+        <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face</h3>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
+        <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3">
+          <option value="">-- Loading teachers --</option>
+        </select>
+
+        <!-- Desktop Only: Live Webcam Preview inside Admin -->
+        <div id="admin-enroll-preview-wrap" class="relative w-full h-36 bg-black rounded-xl overflow-hidden border border-sky-500/50 mb-3">
+          <video id="admin-enroll-video" autoplay muted playsinline></video>
+          <span class="absolute top-1.5 left-2 bg-slate-950/80 text-sky-300 text-[10px] px-2 py-0.5 rounded-full border border-sky-500/40">
+            ● Live Webcam Preview
+          </span>
+        </div>
+
+        <input id="file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('front', this)">
+        <input id="file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('left', this)">
+        <input id="file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('right', this)">
+
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <!-- Front -->
+          <div id="admin-card-front" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="badge-front" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('front')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          </div>
+          <!-- Left -->
+          <div id="admin-card-left" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="badge-left" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('left')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          </div>
+          <!-- Right -->
+          <div id="admin-card-right" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="badge-right" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('right')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          </div>
+        </div>
+
+        <button id="btn-save-3-samples" type="button" onclick="saveAllThreeFaceSamples()" class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-semibold">
+          Save All 3 Photos (Front + Left + Right)
+        </button>
+        <p id="enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
+      </div>
+    </div>
+  </div>
+
+  <footer class="w-full text-center pb-1 text-[11px] text-slate-500 border-t border-slate-800 pt-2">
+    Brahmadev Public School • Human.js 1024-Point AI Face Kiosk
+  </footer>
+
+  <script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxOuB7J6UXRQ5IT66GaM4dHSILcyUSu1JsIAoa7i-_DYeg6SpsiiwqJ7E1a4SpxdLE2/exec";
+    const MASTER_ADMIN_PIN = "admin@2007";
+    const TEACHER_ENROLL_PIN = "123";
+    const DEFAULT_CAMPUS_METERS = 30;
+    const DEFAULT_DELAY_SECONDS = 3;
+    const DEFAULT_TEMP_HOURS = 12;
+    const DEFAULT_TEMP_MINUTES = 0;
+
+    // Human.js 1024-point Cosine Similarity Thresholds (Higher = Stricter)
+    const HUMAN_EMBEDDING_LENGTH = 1024;
+    const SIMILARITY_THRESHOLD = 0.62;
+    const MEAN_SIMILARITY_THRESHOLD = 0.60;
+    const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
+    const REQUIRED_CONSECUTIVE_MATCHES = 2;
+    const AUTO_SYNC_INTERVAL_MS = 120000;
+    const SCAN_INTERVAL_MS = 450;
+    const STATUS_RESET_AFTER_MS = 3000;
+    const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
+
+    const video = document.getElementById("webcam");
+    const quickEnrollVideo = document.getElementById("quick-enroll-video");
+    const adminEnrollVideo = document.getElementById("admin-enroll-video");
+    const overlayCanvas = document.getElementById("overlay");
+    const overlayCtx = overlayCanvas.getContext("2d");
+    const camFrame = document.getElementById("cam-frame");
+    const statusText = document.getElementById("status-text");
+    const frameOverlayStatus = document.getElementById("frame-overlay-status");
+    const popupNameStrip = document.getElementById("popup-live-name-strip");
+    const liveScanPill = document.getElementById("live-scan-pill");
+    const loadingBox = document.getElementById("loading-box");
+    const statusCard = document.getElementById("status-card");
+
+    let human = null;
+    let isModelLoaded = false;
+    let isModelLoading = false;
+    let registeredTeachers = [];
+    let preparedTeachers = [];
+    let schoolLat = 26.5804989;
+    let schoolLng = 85.5090629;
+    let attendanceMode = "Universal_And_Teacher";
+    let lastPunchTime = {};
+    let isPunchInFlight = {};
+    let globalScanPauseUntil = 0;
+    let useFrontCamera = true;
+    let currentStream = null;
+    let isScanBusy = false;
+    let isSyncing = false;
+    let scanTimerId = null;
+    let scanPulseToggle = false;
+    let statusResetTimer = null;
+    let syncedTempPin = "";
+    let syncedTempPinExpires = 0;
+    let availableVoices = [];
+    let lastSpokenPunchKey = "";
+    let candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+
+    let capturedSlots = { front: null, left: null, right: null };
+    let quickCapturedSlots = { front: null, left: null, right: null };
+    let cachedCoords = null;
+    let cachedCoordsTime = 0;
+
+    function isMobileDevice() {
+      return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "") ||
+        (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && window.innerWidth <= 900);
+    }
+
+    function applyEnrollmentDeviceUI() {
+      const mobile = isMobileDevice();
+      const quickPreview = document.getElementById("quick-enroll-preview-wrap");
+      const adminPreview = document.getElementById("admin-enroll-preview-wrap");
+      const quickHint = document.getElementById("quick-enroll-hint");
+
+      if (quickPreview) quickPreview.classList.toggle("hidden", mobile);
+      if (adminPreview) adminPreview.classList.toggle("hidden", mobile);
+
+      document.querySelectorAll(".desktop-webcam-btn").forEach(btn => {
+        btn.classList.toggle("hidden", mobile);
+      });
+
+      document.querySelectorAll(".mobile-upload-btn").forEach(btn => {
+        if (mobile) {
+          btn.innerText = "📷 Mobile Camera";
+          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded text-[10px] font-semibold";
+        } else {
+          btn.innerText = "📁 Upload";
+          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold";
+        }
+      });
+
+      if (quickHint) {
+        quickHint.innerHTML = mobile
+          ? "टीचर चुनें और <b>Mobile Camera</b> दबाकर मोबाइल के फुल-स्क्रीन कैमरे से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन फ़ोटो लेकर सेव करें।"
+          : "टीचर चुनें और <b>Use Webcam</b> से लाइव फ़ोटो लें या <b>Upload</b> से 3 फ़ोटो (Front, Left, Right) सेव करें।";
+      }
+    }
+
+    function resetCandidateStreak() {
+      candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+    }
+
+    function clearOverlayBox() {
+      if (!overlayCanvas || !overlayCtx) return;
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
+
+    function drawLiveFocusBox(faceBox, label, colorHex) {
+      if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
+      const cw = camFrame.clientWidth || 250;
+      const ch = camFrame.clientHeight || 210;
+      if (overlayCanvas.width !== cw || overlayCanvas.height !== ch) {
+        overlayCanvas.width = cw;
+        overlayCanvas.height = ch;
+      }
+      overlayCtx.clearRect(0, 0, cw, ch);
+      if (!faceBox || faceBox.length < 4) return;
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = Math.max(cw / vw, ch / vh);
+      const renderedW = vw * scale;
+      const renderedH = vh * scale;
+      const offsetX = (cw - renderedW) / 2;
+      const offsetY = (ch - renderedH) / 2;
+
+      let [bx, by, bw, bh] = faceBox;
+      let x = bx * scale + offsetX;
+      const y = by * scale + offsetY;
+      const w = bw * scale;
+      const h = bh * scale;
+
+      if (useFrontCamera) {
+        x = cw - (x + w);
+      }
+
+      const cornerLen = Math.min(22, w * 0.25, h * 0.25);
+      overlayCtx.strokeStyle = colorHex || "#38bdf8";
+      overlayCtx.lineWidth = 3;
+      overlayCtx.lineCap = "round";
+
+      overlayCtx.save();
+      overlayCtx.globalAlpha = 0.28;
+      overlayCtx.strokeRect(x, y, w, h);
+      overlayCtx.restore();
+
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(x, y + cornerLen); overlayCtx.lineTo(x, y); overlayCtx.lineTo(x + cornerLen, y);
+      overlayCtx.moveTo(x + w - cornerLen, y); overlayCtx.lineTo(x + w, y); overlayCtx.lineTo(x + w, y + cornerLen);
+      overlayCtx.moveTo(x + w, y + h - cornerLen); overlayCtx.lineTo(x + w, y + h); overlayCtx.lineTo(x + w - cornerLen, y + h);
+      overlayCtx.moveTo(x + cornerLen, y + h); overlayCtx.lineTo(x, y + h); overlayCtx.lineTo(x, y + h - cornerLen);
+      overlayCtx.stroke();
+
+      if (label) {
+        overlayCtx.font = "bold 11px Segoe UI, Arial, sans-serif";
+        const textW = overlayCtx.measureText(label).width;
+        const padX = 6;
+        const boxY = Math.max(4, y - 22);
+        overlayCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        overlayCtx.fillRect(x, boxY, textW + padX * 2, 18);
+        overlayCtx.fillStyle = colorHex || "#38bdf8";
+        overlayCtx.fillText(label, x + padX, boxY + 13);
+      }
+    }
+
+    function cosineSimilarity(a, b) {
+      if (!a || !b || a.length !== b.length) return 0;
+      if (human && human.match && typeof human.match.similarity === "function") {
+        return human.match.similarity(a, b);
+      }
+      let dot = 0, normA = 0, normB = 0;
+      for (let i = 0; i < a.length; i++) {
+        dot += a[i] * b[i];
+        normA += a[i] * a[i];
+        normB += b[i] * b[i];
+      }
+      const denom = Math.sqrt(normA) * Math.sqrt(normB);
+      return denom > 0 ? dot / denom : 0;
+    }
+
+    function refreshAvailableVoices() {
+      if (!("speechSynthesis" in window)) return [];
+      try { availableVoices = window.speechSynthesis.getVoices() || []; } catch (e) { availableVoices = []; }
+      return availableVoices;
+    }
+
+    function pickIndianFemaleHindiVoice() {
+      const voices = refreshAvailableVoices();
+      if (!voices.length) return null;
+      const isHindiLang = v => {
+        const lang = String(v.lang || "").toLowerCase();
+        return lang === "hi-in" || lang.startsWith("hi-") || lang === "hi";
+      };
+      const isFemaleName = v => {
+        const name = String(v.name || "").toLowerCase();
+        return ["female", "woman", "girl", "lekha", "swara", "heera", "kalpana", "aditi", "neerja", "priya"].some(k => name.includes(k));
+      };
+      const isMaleName = v => {
+        const name = String(v.name || "").toLowerCase();
+        return ["male", "rishi", "prabhat", "hemant", "madhur"].some(k => name.includes(k));
+      };
+      return (
+        voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && isFemaleName(v)) ||
+        voices.find(v => isHindiLang(v) && isFemaleName(v)) ||
+        voices.find(v => String(v.lang || "").toLowerCase() === "hi-in" && !isMaleName(v)) ||
+        voices.find(v => isHindiLang(v)) ||
+        null
+      );
+    }
+
+    if ("speechSynthesis" in window) {
+      refreshAvailableVoices();
+      window.speechSynthesis.onvoiceschanged = () => refreshAvailableVoices();
+    }
+
+    function speakFullNameSmoothly(fullName, punchUniqueKey) {
+      if (!("speechSynthesis" in window)) return;
+      const cleanName = String(fullName || "").replace(/\s+/g, " ").trim();
+      if (!cleanName) return;
+      if (punchUniqueKey) {
+        if (lastSpokenPunchKey === punchUniqueKey) return;
+        lastSpokenPunchKey = punchUniqueKey;
+      }
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      setTimeout(() => {
+        try {
+          const utter = new SpeechSynthesisUtterance(cleanName);
+          utter.lang = "hi-IN";
+          utter.rate = 0.92;
+          utter.pitch = 1.06;
+          utter.volume = 1.0;
+          const femaleHindiVoice = pickIndianFemaleHindiVoice();
+          if (femaleHindiVoice) utter.voice = femaleHindiVoice;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }, 120);
+    }
+
+    function populateTeacherDropdowns() {
+      const selects = [
+        document.getElementById("enroll-teacher-select"),
+        document.getElementById("quick-enroll-teacher-select")
+      ];
+      selects.forEach(select => {
+        if (!select) return;
+        const previousSelected = select.value;
+        let html = '<option value="">-- Select Teacher --</option>';
+        registeredTeachers.forEach(t => {
+          const count = parseDescriptorsList(t.faceDescriptor).length;
+          const badge = count > 0 ? ` [${count} Human AI Sample${count > 1 ? "s" : ""}]` : " [Re-Enroll Needed]";
+          html += `<option value="${escapeAttr(t.deviceId)}">${escapeHtml(t.name)} (ID: ${escapeHtml(t.deviceId)})${badge}</option>`;
+        });
+        select.innerHTML = html;
+        if (previousSelected) select.value = previousSelected;
+      });
+    }
+
+    function attachStreamToPreview(videoEl) {
+      if (!videoEl || isMobileDevice()) return;
+      if (currentStream) {
+        videoEl.srcObject = currentStream;
+        enforceVideoMirror(videoEl, useFrontCamera);
+        videoEl.play().catch(() => {});
+      } else {
+        startCamera();
+      }
+    }
+
+    function detachStreamFromPreview(videoEl) {
+      if (!videoEl) return;
+      try {
+        videoEl.pause();
+        videoEl.srcObject = null;
+      } catch (e) {}
+    }
+
+    function openTeacherEnrollAccess() {
+      const pin = prompt("Enter Enrollment PIN:");
+      if (pin === TEACHER_ENROLL_PIN) {
+        applyEnrollmentDeviceUI();
+        document.getElementById("teacher-enroll-modal").classList.remove("hidden");
+        resetQuickCapturedSamples();
+        populateTeacherDropdowns();
+        fetchConfigAndTeachers(false);
+        if (!isMobileDevice()) attachStreamToPreview(quickEnrollVideo);
+      } else if (pin !== null) {
+        alert("Invalid Enrollment PIN!");
+      }
+    }
+
+    function closeTeacherEnrollModal() {
+      detachStreamFromPreview(quickEnrollVideo);
+      document.getElementById("teacher-enroll-modal").classList.add("hidden");
+    }
+
+    function setQuickEnrollStatusText(msg, tone) {
+      const el = document.getElementById("quick-enroll-status");
+      if (!el) return;
+      el.innerText = msg;
+      el.className = tone === "success"
+        ? "text-center text-xs font-semibold mt-2 text-emerald-400"
+        : tone === "error"
+          ? "text-center text-xs font-semibold mt-2 text-red-400"
+          : "text-center text-xs font-semibold mt-2 text-amber-300";
+    }
+
+    function updateQuickAngleBadges() {
+      [
+        { key: "front", id: "quick-badge-front", cardId: "quick-card-front" },
+        { key: "left", id: "quick-badge-left", cardId: "quick-card-left" },
+        { key: "right", id: "quick-badge-right", cardId: "quick-card-right" }
+      ].forEach(item => {
+        const badge = document.getElementById(item.id);
+        const card = document.getElementById(item.cardId);
+        const done = Array.isArray(quickCapturedSlots[item.key]) && quickCapturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
+        if (badge) {
+          badge.innerText = done ? "✓ Done" : "Pending";
+          badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
+        }
+        if (card) {
+          card.className = done
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
+        }
+      });
+    }
+
+    function resetQuickCapturedSamples() {
+      quickCapturedSlots = { front: null, left: null, right: null };
+      ["quick-file-front", "quick-file-left", "quick-file-right"].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp) inp.value = "";
+      });
+      updateQuickAngleBadges();
+      setQuickEnrollStatusText("", "neutral");
+    }
+
+    function triggerQuickPhotoAttach(inputId) {
+      const teacherId = document.getElementById("quick-enroll-teacher-select").value;
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      const inp = document.getElementById(inputId);
+      if (inp) { inp.value = ""; inp.click(); }
+    }
+
+    // Mobile-safe face extraction: handles EXIF rotation, low RAM, and auto-rotates if sideways
     async function extractHumanEmbeddingFromFile(file) {
       let source = null;
       let objectUrl = null;
@@ -72,3 +934,1355 @@
 
       return foundEmbedding;
     }
+
+    // Desktop USB Webcam Direct Capture
+    async function extractHumanEmbeddingFromLiveVideo(videoEl) {
+      const sourceVideo = (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) ? videoEl : video;
+      if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
+        throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
+      }
+      const maxDim = 640;
+      const scale = Math.min(1, maxDim / Math.max(sourceVideo.videoWidth, sourceVideo.videoHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
+      c.height = Math.max(160, Math.round(sourceVideo.videoHeight * scale));
+      const ctx = c.getContext("2d");
+      ctx.drawImage(sourceVideo, 0, 0, c.width, c.height);
+
+      const res = await human.detect(c);
+      const face = res && res.face && res.face[0];
+      if (!face || !face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
+        return null;
+      }
+      return Array.from(face.embedding);
+    }
+
+    async function captureQuickFromWebcam(angleKey) {
+      const teacherId = document.getElementById("quick-enroll-teacher-select").value;
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      quickCapturedSlots[angleKey] = null;
+      updateQuickAngleBadges();
+      setQuickEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
+
+      try {
+        const embedding = await extractHumanEmbeddingFromLiveVideo(quickEnrollVideo);
+        if (!embedding) {
+          setQuickEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
+          return;
+        }
+        quickCapturedSlots[angleKey] = embedding;
+        updateQuickAngleBadges();
+        setQuickEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
+      } catch (err) {
+        setQuickEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
+    }
+
+    async function handleQuickPhotoAttach(angleKey, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      quickCapturedSlots[angleKey] = null;
+      updateQuickAngleBadges();
+      setQuickEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+      try {
+        const embedding = await extractHumanEmbeddingFromFile(file);
+        if (!embedding) {
+          setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
+          return;
+        }
+        quickCapturedSlots[angleKey] = embedding;
+        updateQuickAngleBadges();
+        setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
+      } catch (err) {
+        setQuickEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
+    }
+
+    function saveQuickThreeFaceSamples() {
+      const teacherId = document.getElementById("quick-enroll-teacher-select").value;
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
+      const samples = [quickCapturedSlots.front, quickCapturedSlots.left, quickCapturedSlots.right];
+      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
+        setQuickEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
+        return;
+      }
+      setQuickEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
+      fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.status === "SUCCESS") {
+          resetQuickCapturedSamples();
+          setQuickEnrollStatusText(data.message || "Saved! All 3 photos saved successfully.", "success");
+          fetchConfigAndTeachers(false);
+        } else {
+          setQuickEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
+        }
+      })
+      .catch(err => setQuickEnrollStatusText("Not saved — network error: " + err.message, "error"));
+    }
+
+    function getPersistedLastPunch(deviceId) {
+      if (lastPunchTime[deviceId]) return lastPunchTime[deviceId];
+      try {
+        const map = JSON.parse(localStorage.getItem("bps_last_punch_map") || "{}");
+        return parseInt(map[deviceId] || "0", 10) || 0;
+      } catch (e) { return 0; }
+    }
+
+    function setPersistedLastPunch(deviceId, ts) {
+      lastPunchTime[deviceId] = ts;
+      try {
+        const map = JSON.parse(localStorage.getItem("bps_last_punch_map") || "{}");
+        map[deviceId] = ts;
+        localStorage.setItem("bps_last_punch_map", JSON.stringify(map));
+      } catch (e) {}
+    }
+
+    function isSmallPopupUrl() {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("slim") === "1" || params.get("popup") === "1" || Boolean(window.opener);
+    }
+
+    function getSavedWindowPlacement() {
+      const defaultSmall = { width: 276, height: 353, left: 756, top: 451 };
+      const defaultLarge = {
+        width: Math.max(800, (screen.availWidth || 1280) - 80),
+        height: Math.max(600, (screen.availHeight || 800) - 60),
+        left: 40,
+        top: 30
+      };
+      try {
+        const raw = localStorage.getItem("bps_kiosk_pinned_state");
+        if (!raw) return { lastMode: "small", small: defaultSmall, large: defaultLarge };
+        const parsed = JSON.parse(raw);
+        return {
+          lastMode: parsed.lastMode === "large" ? "large" : "small",
+          small: {
+            width: Math.max(220, parseInt(parsed.small && parsed.small.width, 10) || defaultSmall.width),
+            height: Math.max(290, parseInt(parsed.small && parsed.small.height, 10) || defaultSmall.height),
+            left: typeof (parsed.small && parsed.small.left) === "number" ? Math.max(0, Math.round(parsed.small.left)) : defaultSmall.left,
+            top: typeof (parsed.small && parsed.small.top) === "number" ? Math.max(0, Math.round(parsed.small.top)) : defaultSmall.top
+          },
+          large: {
+            width: Math.max(500, parseInt(parsed.large && parsed.large.width, 10) || defaultLarge.width),
+            height: Math.max(400, parseInt(parsed.large && parsed.large.height, 10) || defaultLarge.height),
+            left: typeof (parsed.large && parsed.large.left) === "number" ? Math.max(0, Math.round(parsed.large.left)) : defaultLarge.left,
+            top: typeof (parsed.large && parsed.large.top) === "number" ? Math.max(0, Math.round(parsed.large.top)) : defaultLarge.top
+          }
+        };
+      } catch (e) {
+        return { lastMode: "small", small: defaultSmall, large: defaultLarge };
+      }
+    }
+
+    function saveCurrentWindowPlacement(pinThisAsStartupMode) {
+      const state = getSavedWindowPlacement();
+      const modeNow = isSmallPopupUrl() ? "small" : "large";
+      const box = {
+        width: Math.max(220, Math.round(window.outerWidth || window.innerWidth || state[modeNow].width)),
+        height: Math.max(290, Math.round(window.outerHeight || window.innerHeight || state[modeNow].height)),
+        left: typeof window.screenX === "number" ? Math.max(0, Math.round(window.screenX)) : state[modeNow].left,
+        top: typeof window.screenY === "number" ? Math.max(0, Math.round(window.screenY)) : state[modeNow].top
+      };
+      state[modeNow] = box;
+      if (pinThisAsStartupMode) state.lastMode = modeNow;
+      localStorage.setItem("bps_kiosk_pinned_state", JSON.stringify(state));
+      updateAdminWindowPosInfo();
+      if (pinThisAsStartupMode) {
+        setPopupNameStrip(`📌 Pinned (${modeNow.toUpperCase()}): ${box.width}×${box.height} @ (${box.left},${box.top})`, "success");
+      }
+    }
+
+    function resetSavedWindowPlacement() {
+      localStorage.removeItem("bps_kiosk_pinned_state");
+      updateAdminWindowPosInfo();
+      const def = getSavedWindowPlacement();
+      try { window.resizeTo(def.small.width, def.small.height); window.moveTo(def.small.left, def.small.top); } catch (e) {}
+    }
+
+    function updateAdminWindowPosInfo() {
+      const infoEl = document.getElementById("admin-win-pos-info");
+      if (!infoEl) return;
+      const p = getSavedWindowPlacement();
+      const b = p[p.lastMode] || p.small;
+      infoEl.innerText = `Mode: ${p.lastMode.toUpperCase()} | Size: ${b.width}×${b.height} | Pos: X=${b.left}, Y=${b.top}`;
+    }
+
+    function togglePopupControlsDrawer() {
+      const isOpen = document.body.classList.toggle("controls-open");
+      const btn = document.getElementById("btn-toggle-fold");
+      if (btn) btn.innerText = isOpen ? "▴ Hide" : "▾ Controls";
+    }
+
+    function stopCameraCompletely() {
+      try {
+        if (currentStream) {
+          currentStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+          currentStream = null;
+        }
+        if (video) { video.pause(); video.srcObject = null; }
+        detachStreamFromPreview(quickEnrollVideo);
+        detachStreamFromPreview(adminEnrollVideo);
+        clearOverlayBox();
+      } catch (e) {}
+    }
+
+    function launchSlimPopup() {
+      const state = getSavedWindowPlacement();
+      state.lastMode = "small";
+      const box = state.small;
+      localStorage.setItem("bps_kiosk_pinned_state", JSON.stringify(state));
+      const cleanUrl = window.location.href.split("?")[0] + "?slim=1";
+      const pop = window.open(
+        cleanUrl,
+        "BPSFaceKioskSlim",
+        `popup=yes,width=${box.width},height=${box.height},left=${box.left},top=${box.top},menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=yes`
+      );
+      if (pop) {
+        stopCameraCompletely();
+        isModelLoaded = false;
+        setStatus("Opened in small popup window (Camera released here).", "warn", 0, false);
+        pop.focus();
+        try { window.close(); } catch (e) {}
+      } else {
+        alert("Pop-up blocked! ब्राउज़र के एड्रेस बार में Pop-up Allow करें।");
+      }
+    }
+
+    function fitSlimWindowIfPopup() {
+      const params = new URLSearchParams(window.location.search);
+      const hasSlimParam = params.get("slim") === "1" || params.get("popup") === "1";
+      const state = getSavedWindowPlacement();
+      const isSmallView = hasSlimParam || Boolean(window.opener);
+      document.body.classList.toggle("popup-mode", isSmallView);
+
+      const foldBtn = document.getElementById("btn-toggle-fold");
+      const savePosBtn = document.getElementById("btn-save-win-pos");
+      const popBtn = document.getElementById("btn-open-popup");
+      if (foldBtn) foldBtn.classList.toggle("hidden", !isSmallView);
+      if (savePosBtn) savePosBtn.classList.toggle("hidden", !isSmallView);
+      if (popBtn && isSmallView) popBtn.classList.add("hidden");
+
+      if (!isSmallView) {
+        document.body.classList.remove("controls-open");
+      } else if (typeof window.resizeTo === "function" && typeof window.moveTo === "function") {
+        try { window.resizeTo(state.small.width, state.small.height); window.moveTo(state.small.left, state.small.top); } catch (e) {}
+      }
+      return true;
+    }
+
+    function setPopupNameStrip(html, tone) {
+      if (!popupNameStrip) return;
+      popupNameStrip.innerHTML = html || "● Live Focus Scan — Ready";
+      popupNameStrip.className = tone === "success"
+        ? "hidden block bg-emerald-950/95 border-emerald-400 text-emerald-200"
+        : tone === "error"
+          ? "hidden block bg-red-950/95 border-red-400 text-red-200"
+          : tone === "warn"
+            ? "hidden block bg-amber-950/95 border-amber-400 text-amber-200"
+            : "hidden block bg-slate-900/95 border-sky-400/50 text-sky-200";
+      if (!isSmallPopupUrl()) popupNameStrip.classList.add("hidden");
+      else popupNameStrip.classList.remove("hidden");
+    }
+
+    function updateLiveScanVisual(labelText, active) {
+      scanPulseToggle = !scanPulseToggle;
+      const dot = active ? (scanPulseToggle ? "🟢" : "🔵") : "⏸️";
+      if (liveScanPill) liveScanPill.innerText = `${dot} ${labelText}`;
+      if (isSmallPopupUrl() && popupNameStrip && !frameOverlayStatus.classList.contains("block")) {
+        popupNameStrip.innerText = `${dot} ${labelText}`;
+      }
+    }
+
+    function getConfiguredTempDurationMs() {
+      const rawHrs = parseInt(localStorage.getItem("bps_temp_universal_hours") || String(DEFAULT_TEMP_HOURS), 10);
+      const rawMins = parseInt(localStorage.getItem("bps_temp_universal_minutes") || String(DEFAULT_TEMP_MINUTES), 10);
+      const hrs = isNaN(rawHrs) || rawHrs < 0 ? DEFAULT_TEMP_HOURS : rawHrs;
+      const mins = isNaN(rawMins) || rawMins < 0 ? DEFAULT_TEMP_MINUTES : rawMins;
+      const totalMs = (hrs * 60 + mins) * 60 * 1000;
+      return totalMs > 0 ? totalMs : (DEFAULT_TEMP_HOURS * 60 * 60 * 1000);
+    }
+
+    function formatDurationShort() {
+      const totalMins = Math.round(getConfiguredTempDurationMs() / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+      if (hrs > 0) return `${hrs}h`;
+      return `${mins}m`;
+    }
+
+    function loadTempDurationUI() {
+      const rawHrs = parseInt(localStorage.getItem("bps_temp_universal_hours") || String(DEFAULT_TEMP_HOURS), 10);
+      const rawMins = parseInt(localStorage.getItem("bps_temp_universal_minutes") || String(DEFAULT_TEMP_MINUTES), 10);
+      const hrsInp = document.getElementById("temp-hours-input");
+      const minsInp = document.getElementById("temp-minutes-input");
+      if (hrsInp && document.activeElement !== hrsInp) hrsInp.value = isNaN(rawHrs) ? DEFAULT_TEMP_HOURS : rawHrs;
+      if (minsInp && document.activeElement !== minsInp) minsInp.value = isNaN(rawMins) ? DEFAULT_TEMP_MINUTES : rawMins;
+    }
+
+    function saveTempUniversalDuration() {
+      const hrs = parseInt(document.getElementById("temp-hours-input").value || "0", 10);
+      const mins = parseInt(document.getElementById("temp-minutes-input").value || "0", 10);
+      const statusEl = document.getElementById("temp-duration-status");
+      if (isNaN(hrs) || hrs < 0 || hrs > 168 || isNaN(mins) || mins < 0 || mins > 59 || (hrs === 0 && mins === 0)) {
+        if (statusEl) { statusEl.className = "text-[11px] text-red-400 mt-1.5"; statusEl.innerText = "कृपया सही समय डालें।"; }
+        return;
+      }
+      localStorage.setItem("bps_temp_universal_hours", String(hrs));
+      localStorage.setItem("bps_temp_universal_minutes", String(mins));
+      if (isTempUniversalActive()) {
+        localStorage.setItem("bps_temp_universal_until", String(Date.now() + ((hrs * 60 + mins) * 60 * 1000)));
+      }
+      updateModeLabels();
+      updateCountdownClock();
+      if (statusEl) { statusEl.className = "text-[11px] text-emerald-300 mt-1.5"; statusEl.innerText = `Temp Universal अवधि ${hrs}h ${mins}m सेव हो गई!`; }
+    }
+
+    function stopTempUniversalNow() {
+      localStorage.removeItem("bps_temp_universal_until");
+      updateModeLabels();
+      updateCountdownClock();
+      const statusEl = document.getElementById("temp-duration-status");
+      if (statusEl) { statusEl.className = "text-[11px] text-amber-300 mt-1.5"; statusEl.innerText = "Temp Universal बंद कर दिया गया है।"; }
+    }
+
+    function formatCountdownHMS(ms) {
+      if (ms <= 0) return "00:00:00";
+      const totalSec = Math.floor(ms / 1000);
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(Math.floor(totalSec / 3600))}:${pad(Math.floor((totalSec % 3600) / 60))}:${pad(totalSec % 60)}`;
+    }
+
+    function updateCountdownClock() {
+      const expiry = getTempUniversalExpiry();
+      const headerClock = document.getElementById("temp-countdown-clock");
+      const adminClock = document.getElementById("admin-live-countdown");
+      if (expiry > Date.now()) {
+        const hms = formatCountdownHMS(expiry - Date.now());
+        if (headerClock) { headerClock.classList.remove("hidden"); headerClock.innerText = `⏳ Temp Universal Left: ${hms}`; }
+        if (adminClock) { adminClock.innerText = `⏳ ${hms}`; adminClock.className = "text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40"; }
+      } else {
+        if (headerClock) { headerClock.classList.add("hidden"); headerClock.innerText = "⏳ 00:00:00"; }
+        if (adminClock) { adminClock.innerText = `Inactive (${formatDurationShort()})`; adminClock.className = "text-xs font-mono font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700"; }
+        updateModeLabels();
+      }
+    }
+
+    function getTempUniversalExpiry() {
+      const raw = parseInt(localStorage.getItem("bps_temp_universal_until") || "0", 10);
+      if (isNaN(raw) || raw <= Date.now()) {
+        if (raw > 0) localStorage.removeItem("bps_temp_universal_until");
+        return 0;
+      }
+      return raw;
+    }
+
+    function isTempUniversalActive() { return getTempUniversalExpiry() > Date.now(); }
+
+    function formatRemainingTime(ms) {
+      if (ms <= 0) return "0m";
+      const totalMins = Math.ceil(ms / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+    }
+
+    function updateAdminTempPinDisplay() {
+      const pinEl = document.getElementById("admin-current-temp-pin");
+      const expEl = document.getElementById("admin-temp-pin-expiry");
+      if (pinEl) pinEl.innerText = syncedTempPin || "----";
+      if (expEl) {
+        if (syncedTempPin && syncedTempPinExpires > Date.now()) {
+          expEl.innerText = `From Sheet • ${formatRemainingTime(syncedTempPinExpires - Date.now())} left`;
+        } else if (syncedTempPin) {
+          expEl.innerText = "From Sheet (Single-Use)";
+        } else {
+          expEl.innerText = "Tap Sync Sheet or Request PIN";
+        }
+      }
+    }
+
+    function openTempPinModal() {
+      const modal = document.getElementById("temp-pin-modal");
+      const inp = document.getElementById("temp-pin-input");
+      const msg = document.getElementById("temp-pin-modal-msg");
+      const durLabel = formatDurationShort();
+      document.getElementById("temp-modal-title").innerText = `Temp Universal (${durLabel} • No GPS)`;
+      document.getElementById("btn-activate-temp-pin").innerText = `Activate (${durLabel})`;
+      if (inp) inp.value = "";
+      if (msg) { msg.className = "text-[11px] text-center text-amber-300 mt-1.5"; msg.innerText = ""; }
+      if (modal) modal.classList.remove("hidden");
+      if (inp) setTimeout(() => inp.focus(), 50);
+    }
+
+    function closeTempPinModal() { document.getElementById("temp-pin-modal").classList.add("hidden"); }
+
+    function requestNewTempPinToSheet() {
+      const msgEl = document.getElementById("temp-pin-modal-msg");
+      const expEl = document.getElementById("admin-temp-pin-expiry");
+      const durationMs = getConfiguredTempDurationMs();
+      if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Generating & saving PIN in Sheet..."; }
+      if (expEl) expEl.innerText = "Saving to Sheet...";
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "regenerateTempPin" }) })
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.status === "SUCCESS") {
+            syncedTempPin = String(data.pin || "");
+            syncedTempPinExpires = parseInt(data.expiresAt || "0", 10) || (Date.now() + durationMs);
+            updateAdminTempPinDisplay();
+            if (msgEl) { msgEl.className = "text-[11px] text-center text-emerald-400 mt-1.5 font-semibold"; msgEl.innerText = "New PIN saved in Sheet!"; }
+            setStatus("New Temp PIN saved to Google Sheet.", "success", 2500, true);
+          } else if (msgEl) {
+            msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
+            msgEl.innerText = (data && data.message) || "Failed to generate PIN";
+          }
+        })
+        .catch(err => {
+          if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "Network error: " + err.message; }
+        });
+    }
+
+    function submitTempUniversalPin() {
+      const inp = document.getElementById("temp-pin-input");
+      const msgEl = document.getElementById("temp-pin-modal-msg");
+      const cleanPin = inp ? inp.value.trim() : "";
+      if (!/^\d{4}$/.test(cleanPin)) {
+        if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "कृपया सही 4-डिजिट पिन डालें।"; }
+        return;
+      }
+      if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Verifying PIN..."; }
+      fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({ action: "verifyTempPin", pin: cleanPin, deviceToken: getDeviceToken(), userAgent: navigator.userAgent || "" })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.status === "SUCCESS") {
+          const expiresAt = Date.now() + getConfiguredTempDurationMs();
+          localStorage.setItem("bps_temp_universal_until", String(expiresAt));
+          if (data.nextPin) {
+            syncedTempPin = String(data.nextPin);
+            syncedTempPinExpires = parseInt(data.nextExpiresAt || "0", 10) || expiresAt;
+            updateAdminTempPinDisplay();
+          }
+          updateModeLabels();
+          updateCountdownClock();
+          closeTempPinModal();
+          const durLabel = formatDurationShort();
+          setStatus(`Temp Universal Active for ${durLabel} (No GPS)!`, "success", 4000, true);
+          alert(`Success! यह डिवाइस अब ${durLabel} के लिए Universal Device (बिना GPS सीमा) बन गया है।`);
+        } else if (msgEl) {
+          msgEl.className = "text-[11px] text-center text-red-400 mt-1.5";
+          msgEl.innerText = (data && data.message) || "Invalid or already used PIN!";
+        }
+      })
+      .catch(err => {
+        if (msgEl) { msgEl.className = "text-[11px] text-center text-red-400 mt-1.5"; msgEl.innerText = "Network error: " + err.message; }
+      });
+    }
+
+    function syncSheetNow() { fetchConfigAndTeachers(true); }
+
+    function getPunchDelayMs() {
+      const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
+      if (!enabled) return 0;
+      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
+      return (isNaN(sec) || sec <= 0) ? 0 : Math.round(sec * 1000);
+    }
+
+    function loadPunchDelayUI() {
+      const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
+      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
+      const cb = document.getElementById("punch-delay-enabled");
+      const inp = document.getElementById("punch-delay-input");
+      if (cb) cb.checked = enabled && sec !== 0;
+      if (inp && document.activeElement !== inp) inp.value = isNaN(sec) ? DEFAULT_DELAY_SECONDS : sec;
+    }
+
+    function togglePunchDelayCheckbox(isChecked) {
+      const statusEl = document.getElementById("punch-delay-status");
+      const inp = document.getElementById("punch-delay-input");
+      if (!isChecked) {
+        localStorage.setItem("bps_punch_delay_enabled", "false");
+        localStorage.setItem("bps_punch_delay_seconds", "0");
+        if (inp) inp.value = "0";
+        if (statusEl) { statusEl.className = "text-[11px] text-amber-300 mt-1.5"; statusEl.innerText = "Delay बंद (0s)"; }
+      } else {
+        let val = parseFloat(inp ? inp.value : DEFAULT_DELAY_SECONDS);
+        if (isNaN(val) || val <= 0) { val = DEFAULT_DELAY_SECONDS; if (inp) inp.value = String(val); }
+        localStorage.setItem("bps_punch_delay_enabled", "true");
+        localStorage.setItem("bps_punch_delay_seconds", String(val));
+        if (statusEl) { statusEl.className = "text-[11px] text-emerald-300 mt-1.5"; statusEl.innerText = `Delay ${val}s पर चालू है।`; }
+      }
+    }
+
+    function savePunchDelaySetting() {
+      const inp = document.getElementById("punch-delay-input");
+      const cb = document.getElementById("punch-delay-enabled");
+      const statusEl = document.getElementById("punch-delay-status");
+      const val = parseFloat(inp.value);
+      if (isNaN(val) || val < 0 || val > 3600) {
+        statusEl.className = "text-[11px] text-red-400 mt-1.5";
+        statusEl.innerText = "कृपया 0–3600 के बीच सही संख्या डालें।";
+        return;
+      }
+      localStorage.setItem("bps_punch_delay_seconds", String(val));
+      localStorage.setItem("bps_punch_delay_enabled", val === 0 ? "false" : "true");
+      if (cb) cb.checked = val > 0;
+      statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
+      statusEl.innerText = val === 0 ? "Delay बंद है (0s)।" : `Same-Teacher Delay ${val} सेकंड पर सेव हो गया!`;
+    }
+
+    function enforceVideoMirror(videoEl, isFront) {
+      if (videoEl) videoEl.style.transform = isFront ? "scaleX(-1)" : "scaleX(1)";
+    }
+
+    function setEnrollStatusText(msg, tone) {
+      const el = document.getElementById("enroll-status");
+      if (!el) return;
+      el.innerText = msg;
+      el.className = tone === "success"
+        ? "text-center text-xs font-semibold mt-2 text-emerald-400"
+        : tone === "error"
+          ? "text-center text-xs font-semibold mt-2 text-red-400"
+          : "text-center text-xs font-semibold mt-2 text-amber-300";
+    }
+
+    function updateAngleBadges() {
+      [
+        { key: "front", id: "badge-front", cardId: "admin-card-front" },
+        { key: "left", id: "badge-left", cardId: "admin-card-left" },
+        { key: "right", id: "badge-right", cardId: "admin-card-right" }
+      ].forEach(item => {
+        const badge = document.getElementById(item.id);
+        const card = document.getElementById(item.cardId);
+        const done = Array.isArray(capturedSlots[item.key]) && capturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
+        if (badge) {
+          badge.innerText = done ? "✓ Done" : "Pending";
+          badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
+        }
+        if (card) {
+          card.className = done
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
+        }
+      });
+    }
+
+    function resetCapturedSamples() {
+      capturedSlots = { front: null, left: null, right: null };
+      ["file-front", "file-left", "file-right"].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp) inp.value = "";
+      });
+      updateAngleBadges();
+      setEnrollStatusText("", "neutral");
+    }
+
+    function triggerPhotoAttach(inputId) {
+      const teacherId = document.getElementById("enroll-teacher-select").value;
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      const inp = document.getElementById(inputId);
+      if (inp) { inp.value = ""; inp.click(); }
+    }
+
+    async function captureAdminFromWebcam(angleKey) {
+      const teacherId = document.getElementById("enroll-teacher-select").value;
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      capturedSlots[angleKey] = null;
+      updateAngleBadges();
+      setEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
+
+      try {
+        const embedding = await extractHumanEmbeddingFromLiveVideo(adminEnrollVideo);
+        if (!embedding) {
+          setEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
+          return;
+        }
+        capturedSlots[angleKey] = embedding;
+        updateAngleBadges();
+        setEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
+      } catch (err) {
+        setEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
+    }
+
+    async function handlePhotoAttach(angleKey, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      capturedSlots[angleKey] = null;
+      updateAngleBadges();
+      setEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
+      try {
+        const embedding = await extractHumanEmbeddingFromFile(file);
+        if (!embedding) {
+          setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
+          return;
+        }
+        capturedSlots[angleKey] = embedding;
+        updateAngleBadges();
+        setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
+      } catch (err) {
+        setEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
+    }
+
+    function startBackgroundGpsWatcher() {
+      if (isCurrentDeviceGpsBypassed() || !navigator.geolocation) return;
+      navigator.geolocation.watchPosition(
+        pos => {
+          if (isCurrentDeviceGpsBypassed()) return;
+          if (pos && pos.coords && (typeof pos.coords.accuracy !== "number" || pos.coords.accuracy <= 150)) {
+            cachedCoords = pos.coords;
+            cachedCoordsTime = Date.now();
+          }
+        },
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
+      );
+    }
+
+    function getMaxCampusMeters() {
+      const saved = parseFloat(localStorage.getItem("bps_gps_radius_meters"));
+      return (!isNaN(saved) && saved >= 5 && saved <= 5000) ? saved : DEFAULT_CAMPUS_METERS;
+    }
+
+    function saveGpsRadius() {
+      const val = parseFloat(document.getElementById("gps-radius-input").value);
+      const statusEl = document.getElementById("gps-radius-status");
+      if (isNaN(val) || val < 5 || val > 5000) {
+        statusEl.className = "text-[11px] text-red-400 mt-1.5";
+        statusEl.innerText = "कृपया 5 से 5000 मीटर के बीच सही संख्या डालें।";
+        return;
+      }
+      localStorage.setItem("bps_gps_radius_meters", String(val));
+      updateModeLabels();
+      statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
+      statusEl.innerText = `GPS सीमा ${val} मीटर पर सेव हो गई!`;
+    }
+
+    function getDeviceToken() {
+      let token = localStorage.getItem("bps_device_token");
+      if (!token) {
+        token = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
+        localStorage.setItem("bps_device_token", token);
+      }
+      return token;
+    }
+
+    function getClientMode() {
+      if (isTempUniversalActive()) return "universal";
+      return localStorage.getItem("bps_device_mode") || "personal";
+    }
+
+    function getUniversalDevicesMap() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem("bps_universal_devices_map") || "{}");
+        return (parsed && typeof parsed === "object") ? parsed : {};
+      } catch (e) { return {}; }
+    }
+
+    function saveUniversalDevicesMap(map) { localStorage.setItem("bps_universal_devices_map", JSON.stringify(map)); }
+
+    function upsertUniversalDeviceInLocal(token, label, requireGps) {
+      const map = getUniversalDevicesMap();
+      const existing = map[token] || {};
+      map[token] = {
+        token: token,
+        label: (label && label.trim()) ? label.trim() : (existing.label || (token === getDeviceToken() ? "This Device" : "Universal Device")),
+        requireGps: (typeof requireGps === "boolean") ? requireGps : ((typeof existing.requireGps === "boolean") ? existing.requireGps : false),
+        updatedAt: Date.now()
+      };
+      saveUniversalDevicesMap(map);
+    }
+
+    function isCurrentDeviceGpsBypassed() {
+      if (isTempUniversalActive()) return true;
+      if (getClientMode() !== "universal") return false;
+      const map = getUniversalDevicesMap();
+      const dev = map[getDeviceToken()];
+      return !dev || dev.requireGps !== true;
+    }
+
+    function deleteUniversalDevice(token) {
+      if (!token) return;
+      const map = getUniversalDevicesMap();
+      const devName = (map[token] && map[token].label) ? map[token].label : token;
+      if (!confirm(`क्या आप Universal डिवाइस "${devName}" को हटाना चाहते हैं?`)) return;
+      delete map[token];
+      saveUniversalDevicesMap(map);
+      if (token === getDeviceToken()) localStorage.setItem("bps_device_mode", "personal");
+      updateModeLabels();
+      renderUniversalDevicesList();
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "deleteUniversalDevice", deviceToken: token }) }).catch(() => {});
+    }
+
+    function renderUniversalDevicesList() {
+      const container = document.getElementById("universal-devices-list");
+      if (!container) return;
+      const currentToken = getDeviceToken();
+      if (localStorage.getItem("bps_device_mode") === "universal" && !getUniversalDevicesMap()[currentToken]) {
+        upsertUniversalDeviceInLocal(currentToken, "This Device", false);
+      }
+      const map = getUniversalDevicesMap();
+      const tokens = Object.keys(map);
+      if (tokens.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400">No universal devices bound yet.</p>';
+        return;
+      }
+      container.innerHTML = tokens.map(tok => {
+        const dev = map[tok];
+        const gpsRequired = dev.requireGps === true;
+        return `
+          <div class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${escapeHtml(dev.label || "Universal Device")} ${tok === currentToken ? '<span class="text-[10px] text-sky-400">(Current)</span>' : ""}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(tok)}</div>
+              <div>${gpsRequired ? '<span class="text-[10px] text-amber-300">GPS Required</span>' : '<span class="text-[10px] text-emerald-300">GPS Bypassed</span>'}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="flex items-center gap-1 text-xs text-slate-200 cursor-pointer select-none">
+                <input type="checkbox" ${gpsRequired ? "checked" : ""} onchange="toggleUniversalDeviceGps('${escapeAttr(tok)}', this.checked)" class="w-4 h-4 accent-emerald-500 rounded">
+                <span>GPS</span>
+              </label>
+              <button type="button" onclick="deleteUniversalDevice('${escapeAttr(tok)}')" class="bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-2 py-1 rounded text-[10px] font-semibold">Delete</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function toggleUniversalDeviceGps(token, requireGps) {
+      const map = getUniversalDevicesMap();
+      const existing = map[token] || { token: token, label: "Universal Device" };
+      existing.requireGps = Boolean(requireGps);
+      existing.updatedAt = Date.now();
+      map[token] = existing;
+      saveUniversalDevicesMap(map);
+      updateModeLabels();
+      renderUniversalDevicesList();
+      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "toggleUniversalGps", deviceToken: token, requireGps: Boolean(requireGps) }) }).catch(() => {});
+    }
+
+    function updateModeLabels() {
+      const tempExpiry = getTempUniversalExpiry();
+      const isTemp = tempExpiry > Date.now();
+      const clientMode = getClientMode();
+      const radius = getMaxCampusMeters();
+      const gpsBypassed = isCurrentDeviceGpsBypassed();
+      const radiusInput = document.getElementById("gps-radius-input");
+      if (radiusInput && document.activeElement !== radiusInput) radiusInput.value = radius;
+
+      const modeLine = document.getElementById("device-mode-label");
+      const tempBtn = document.getElementById("btn-temp-universal");
+
+      if (isTemp) {
+        const remText = formatRemainingTime(tempExpiry - Date.now());
+        modeLine.innerText = `Temp Universal Active (${remText} left • No GPS)`;
+        if (tempBtn) {
+          tempBtn.innerText = `✓ Temp Universal (${remText})`;
+          tempBtn.className = "bg-emerald-800/80 text-emerald-100 border border-emerald-400 px-3.5 py-1.5 rounded-lg text-xs font-semibold";
+        }
+      } else {
+        if (tempBtn) {
+          tempBtn.innerText = "🔑 Temp Universal (4-Digit PIN)";
+          tempBtn.className = "bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold";
+        }
+        modeLine.innerText = clientMode === "universal"
+          ? (gpsBypassed ? "Universal Kiosk (GPS Bypassed)" : `Universal Kiosk (${radius}m GPS Active)`)
+          : `Personal Device (${radius}m GPS Active)`;
+      }
+
+      document.getElementById("policy-badge").innerText = attendanceMode === "Only_Universal"
+        ? `Policy: Only Universal Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`
+        : `Policy: Universal + Teacher Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`;
+    }
+
+    function setFrameOverlay(html, tone, show) {
+      if (!frameOverlayStatus) return;
+      if (!show || !html) {
+        frameOverlayStatus.className = "hidden absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl text-center text-[11px] font-bold shadow-lg";
+        frameOverlayStatus.innerHTML = "";
+        return;
+      }
+      frameOverlayStatus.className = tone === "success"
+        ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-[11px] font-bold text-emerald-200 shadow-lg"
+        : tone === "error"
+          ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-red-950/90 border border-red-400 text-center text-[11px] font-bold text-red-200 shadow-lg"
+          : tone === "warn"
+            ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400 text-center text-[11px] font-bold text-amber-200 shadow-lg"
+            : "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-sky-400/60 text-center text-[11px] font-bold text-sky-200 shadow-lg";
+      frameOverlayStatus.innerHTML = html;
+    }
+
+    function setStatus(html, tone, autoResetMs, showInFrame) {
+      if (statusResetTimer) { clearTimeout(statusResetTimer); statusResetTimer = null; }
+      statusText.innerHTML = html;
+      statusCard.className = tone === "success"
+        ? "mt-3 px-4 py-3 rounded-xl bg-emerald-950 border border-emerald-600 text-center w-full text-emerald-300"
+        : tone === "error"
+          ? "mt-3 px-4 py-3 rounded-xl bg-red-950 border border-red-600 text-center w-full text-red-300"
+          : tone === "warn"
+            ? "mt-3 px-4 py-3 rounded-xl bg-amber-950 border border-amber-600 text-center w-full text-amber-300"
+            : "mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full text-amber-400";
+
+      if (showInFrame) { setFrameOverlay(html, tone, true); setPopupNameStrip(html, tone); }
+      else { setFrameOverlay("", tone, false); setPopupNameStrip("● Live Focus Scan — Ready", "neutral"); }
+
+      if (autoResetMs && autoResetMs > 0) {
+        statusResetTimer = setTimeout(() => {
+          setFrameOverlay("", "neutral", false);
+          setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
+          setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
+        }, autoResetMs);
+      }
+    }
+
+    function refreshKiosk() {
+      isScanBusy = false;
+      isSyncing = false;
+      globalScanPauseUntil = 0;
+      lastPunchTime = {};
+      isPunchInFlight = {};
+      lastSpokenPunchKey = "";
+      resetCandidateStreak();
+      clearOverlayBox();
+      localStorage.removeItem("bps_last_punch_map");
+      setFrameOverlay("", "neutral", false);
+      setStatus("Refreshing camera & sheet...", "neutral", 0, false);
+      updateModeLabels();
+      updateCountdownClock();
+      startCamera();
+      fetchConfigAndTeachers(true);
+    }
+
+    function openAdminModal() {
+      const pin = prompt("Enter Master Admin Password:");
+      if (pin === MASTER_ADMIN_PIN) {
+        applyEnrollmentDeviceUI();
+        document.getElementById("admin-modal").classList.remove("hidden");
+        resetCapturedSamples();
+        document.getElementById("gps-radius-status").innerText = "";
+        document.getElementById("punch-delay-status").innerText = "";
+        const durStatus = document.getElementById("temp-duration-status");
+        if (durStatus) durStatus.innerText = "";
+        loadTempDurationUI();
+        loadPunchDelayUI();
+        updateModeLabels();
+        updateCountdownClock();
+        updateAdminWindowPosInfo();
+        renderUniversalDevicesList();
+        updateAdminTempPinDisplay();
+        fetchConfigAndTeachers(true);
+        if (!isMobileDevice()) attachStreamToPreview(adminEnrollVideo);
+      } else if (pin !== null) {
+        alert("Invalid admin password!");
+      }
+    }
+
+    function closeAdminModal() {
+      detachStreamFromPreview(adminEnrollVideo);
+      document.getElementById("admin-modal").classList.add("hidden");
+    }
+
+    function switchCamera() {
+      useFrontCamera = !useFrontCamera;
+      startCamera();
+    }
+
+    function startCamera(retryCount = 0) {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
+        currentStream = null;
+      }
+      enforceVideoMirror(video, useFrontCamera);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus("Camera API not supported on this browser.", "error", 0, false);
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: useFrontCamera ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      })
+      .then(stream => {
+        currentStream = stream;
+        video.srcObject = stream;
+        video.play().catch(() => {});
+        enforceVideoMirror(video, useFrontCamera);
+        if (!isMobileDevice()) {
+          if (!document.getElementById("teacher-enroll-modal").classList.contains("hidden")) {
+            attachStreamToPreview(quickEnrollVideo);
+          }
+          if (!document.getElementById("admin-modal").classList.contains("hidden")) {
+            attachStreamToPreview(adminEnrollVideo);
+          }
+        }
+        setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
+        startFastScanLoop();
+      })
+      .catch(err => {
+        if ((err.name === "NotReadableError" || err.name === "TrackStartError") && retryCount < 3) {
+          setStatus("Camera busy — retrying...", "warn", 0, false);
+          setTimeout(() => startCamera(retryCount + 1), 800);
+          return;
+        }
+        setStatus("Camera error: " + err.message, "error", 0, false);
+      });
+    }
+
+    function parseDescriptorsList(rawDescriptor) {
+      if (!rawDescriptor) return [];
+      try {
+        const parsed = typeof rawDescriptor === "string" ? JSON.parse(rawDescriptor) : rawDescriptor;
+        if (!Array.isArray(parsed) || parsed.length === 0) return [];
+        if (Array.isArray(parsed[0])) {
+          const list = [];
+          for (let i = 0; i < parsed.length; i++) {
+            if (Array.isArray(parsed[i]) && parsed[i].length === HUMAN_EMBEDDING_LENGTH) {
+              list.push(parsed[i]);
+            }
+          }
+          return list;
+        }
+        if (parsed.length === HUMAN_EMBEDDING_LENGTH) return [parsed];
+        return [];
+      } catch (e) { return []; }
+    }
+
+    function computeMeanDescriptor(descriptors) {
+      if (!Array.isArray(descriptors) || descriptors.length === 0) return null;
+      const len = descriptors[0].length;
+      const sum = new Array(len).fill(0);
+      for (let i = 0; i < descriptors.length; i++) {
+        for (let k = 0; k < len; k++) sum[k] += descriptors[i][k];
+      }
+      for (let k = 0; k < len; k++) sum[k] /= descriptors.length;
+      return sum;
+    }
+
+    function rebuildPreparedTeachers() {
+      const list = [];
+      for (const t of registeredTeachers) {
+        const descArr = parseDescriptorsList(t.faceDescriptor);
+        if (descArr.length > 0) {
+          list.push({
+            deviceId: t.deviceId,
+            name: t.name,
+            descriptors: descArr,
+            meanDescriptor: computeMeanDescriptor(descArr)
+          });
+        }
+      }
+      preparedTeachers = list;
+    }
+
+    function syncUniversalDevicesFromServer(serverDevices) {
+      if (!Array.isArray(serverDevices)) return;
+      const map = getUniversalDevicesMap();
+      serverDevices.forEach(d => {
+        if (!d || !d.deviceToken) return;
+        const tok = String(d.deviceToken);
+        const existing = map[tok] || {};
+        map[tok] = {
+          token: tok,
+          label: d.label || existing.label || "Universal Device",
+          requireGps: (typeof d.requireGps === "boolean") ? d.requireGps : ((typeof existing.requireGps === "boolean") ? existing.requireGps : false),
+          updatedAt: Date.now()
+        };
+      });
+      saveUniversalDevicesMap(map);
+      renderUniversalDevicesList();
+      updateModeLabels();
+    }
+
+    function fetchConfigAndTeachers(showSyncToast) {
+      if (!WEB_APP_URL || WEB_APP_URL.indexOf("http") !== 0) return;
+      if (isSyncing) return;
+      isSyncing = true;
+      if (showSyncToast) setStatus("Syncing sheet...", "neutral", 1500, false);
+
+      fetch(WEB_APP_URL + "?action=getTeachers&_t=" + Date.now(), { cache: "no-store" })
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.status === "SUCCESS") {
+            registeredTeachers = data.teachers || [];
+            rebuildPreparedTeachers();
+            if (data.attendanceMode) attendanceMode = data.attendanceMode;
+            if (data.schoolLat !== undefined && !isNaN(parseFloat(data.schoolLat))) schoolLat = parseFloat(data.schoolLat);
+            if (data.schoolLng !== undefined && !isNaN(parseFloat(data.schoolLng))) schoolLng = parseFloat(data.schoolLng);
+            if (data.universalDevices) syncUniversalDevicesFromServer(data.universalDevices);
+            if (data.tempPin !== undefined) {
+              syncedTempPin = String(data.tempPin || "");
+              syncedTempPinExpires = parseInt(data.tempPinExpires || "0", 10) || 0;
+              updateAdminTempPinDisplay();
+            }
+            updateModeLabels();
+            populateTeacherDropdowns();
+            if (showSyncToast) setStatus("Sheet synced! Live Focus Scan active.", "success", 1800, false);
+          }
+        })
+        .catch(() => {})
+        .finally(() => { isSyncing = false; });
+    }
+
+    function bindUniversalDevice() {
+      const pin = document.getElementById("universal-pin-input").value.trim();
+      const label = (document.getElementById("universal-label-input").value || "").trim();
+      const token = getDeviceToken();
+      fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({ action: "registerUniversal", pin: pin, deviceToken: token, label: label || "Universal Kiosk", requireGps: false })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === "SUCCESS") {
+          localStorage.setItem("bps_device_mode", "universal");
+          upsertUniversalDeviceInLocal(token, label || "This Universal Kiosk", false);
+          updateModeLabels();
+          renderUniversalDevicesList();
+          alert(data.message || "Device bound as Universal Kiosk (No GPS)!");
+        } else {
+          alert("Error: " + (data.message || "Failed"));
+        }
+      })
+      .catch(err => alert("Network error: " + err.message));
+    }
+
+    function saveAllThreeFaceSamples() {
+      const teacherId = document.getElementById("enroll-teacher-select").value;
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
+      const samples = [capturedSlots.front, capturedSlots.left, capturedSlots.right];
+      if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
+        setEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
+        return;
+      }
+      setEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
+      fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.status === "SUCCESS") {
+          resetCapturedSamples();
+          setEnrollStatusText(data.message || "Saved! All 3 photos saved successfully.", "success");
+          fetchConfigAndTeachers(false);
+        } else {
+          setEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
+        }
+      })
+      .catch(err => setEnrollStatusText("Not saved — network error: " + err.message, "error"));
+    }
+
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180, Δλ = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function ensureHumanScript() {
+      return new Promise((resolve, reject) => {
+        if (window.Human) { resolve(); return; }
+        const s = document.createElement("script");
+        s.src = "https://unpkg.com/@vladmandic/human/dist/human.js";
+        s.onload = () => window.Human ? resolve() : reject(new Error("Human library failed to initialize"));
+        s.onerror = () => reject(new Error("Failed to load Human.js from CDN"));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function loadModels() {
+      if (isModelLoading || isModelLoaded) return;
+      isModelLoading = true;
+      updateModeLabels();
+      if (!isCurrentDeviceGpsBypassed()) startBackgroundGpsWatcher();
+
+      try {
+        loadingBox.innerText = "Loading Human AI Engine (1024-pt)...";
+        await ensureHumanScript();
+        const HumanCtor = window.Human.Human || window.Human.default || window.Human;
+        human = new HumanCtor({
+          backend: "webgl",
+          modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/",
+          cacheSensitivity: 0,
+          filter: { enabled: false },
+          face: {
+            enabled: true,
+            detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.55 },
+            mesh: { enabled: true },
+            iris: { enabled: false },
+            description: { enabled: true },
+            emotion: { enabled: false },
+            antispoof: { enabled: false },
+            liveness: { enabled: false }
+          },
+          body: { enabled: false },
+          hand: { enabled: false },
+          object: { enabled: false },
+          gesture: { enabled: false },
+          segmentation: { enabled: false }
+        });
+
+        await human.load();
+        await human.warmup();
+
+        isModelLoaded = true;
+        loadingBox.innerText = "Human AI Ready (1024-pt + Live Focus Box)";
+        loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
+        startCamera();
+        fetchConfigAndTeachers(false);
+      } catch (err) {
+        loadingBox.innerText = "Model load error: " + err.message;
+        loadingBox.className = "text-red-400 font-medium text-xs mb-2 text-center";
+        startCamera();
+      } finally {
+        isModelLoading = false;
+      }
+    }
+
+    async function runFastFaceScan() {
+      if (
+        !isModelLoaded ||
+        !human ||
+        isScanBusy ||
+        Date.now() < globalScanPauseUntil ||
+        video.readyState < 2 ||
+        video.paused ||
+        !document.getElementById("admin-modal").classList.contains("hidden") ||
+        !document.getElementById("temp-pin-modal").classList.contains("hidden") ||
+        !document.getElementById("teacher-enroll-modal").classList.contains("hidden")
+      ) {
+        return;
+      }
+
+      isScanBusy = true;
+      try {
+        const res = await human.detect(video);
+        const face = res && res.face && res.face[0];
+
+        if (!face || !face.box) {
+          resetCandidateStreak();
+          clearOverlayBox();
+          updateLiveScanVisual("Scanning — No face", true);
+          return;
+        }
+
+        if (preparedTeachers.length === 0) {
+          drawLiveFocusBox(face.box, "Enroll Face First (123)", "#f59e0b");
+          updateLiveScanVisual("No Human AI faces enrolled yet", true);
+          return;
+        }
+
+        if (!face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
+          drawLiveFocusBox(face.box, "Focusing...", "#38bdf8");
+          return;
+        }
+
+        const teacherScores = [];
+        for (let i = 0; i < preparedTeachers.length; i++) {
+          const t = preparedTeachers[i];
+          let maxSim = 0;
+          for (let j = 0; j < t.descriptors.length; j++) {
+            const sim = cosineSimilarity(face.embedding, t.descriptors[j]);
+            if (sim > maxSim) maxSim = sim;
+          }
+          const meanSim = t.meanDescriptor
+            ? cosineSimilarity(face.embedding, t.meanDescriptor)
+            : maxSim;
+
+          const combinedScore = (maxSim * 0.55) + (meanSim * 0.45);
+          if (maxSim >= SIMILARITY_THRESHOLD && meanSim >= MEAN_SIMILARITY_THRESHOLD) {
+            teacherScores.push({ teacher: t, maxSim, meanSim, score: combinedScore });
+          }
+        }
+
+        teacherScores.sort((a, b) => b.score - a.score);
+
+        const topMatch = teacherScores[0] || null;
+        const runnerUpMatch = teacherScores[1] || null;
+        const hasSafeMargin = !runnerUpMatch || (topMatch.score - runnerUpMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+
+        if (topMatch && hasSafeMargin) {
+          const nowTs = Date.now();
+          if (candidateStreak.deviceId === topMatch.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1600) {
+            candidateStreak.count += 1;
+          } else {
+            candidateStreak = { deviceId: topMatch.teacher.deviceId, count: 1, lastSeenAt: nowTs };
+          }
+          candidateStreak.lastSeenAt = nowTs;
+
+          if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
+            const confirmedTeacher = topMatch.teacher;
+            resetCandidateStreak();
+            drawLiveFocusBox(face.box, `✓ ${confirmedTeacher.name}`, "#22c55e");
+            updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
+            verifyLocationAndPunch(confirmedTeacher);
+          } else {
+            drawLiveFocusBox(face.box, `Checking ${topMatch.teacher.name}...`, "#facc15");
+            updateLiveScanVisual(`Verifying ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
+          }
+        } else {
+          resetCandidateStreak();
+          drawLiveFocusBox(face.box, "Unrecognized", "#ef4444");
+          updateLiveScanVisual("Unrecognized face", true);
+          setStatus("Unrecognized face — scanning next...", "error", 1500, true);
+        }
+      } catch (e) {
+      } finally {
+        isScanBusy = false;
+      }
+    }
+
+    function startFastScanLoop() {
+      if (scanTimerId) clearInterval(scanTimerId);
+      scanTimerId = setInterval(() => runFastFaceScan(), SCAN_INTERVAL_MS);
+    }
+
+    function getFastCoordinates() {
+      return new Promise((resolve, reject) => {
+        if (isCurrentDeviceGpsBypassed()) { resolve({ latitude: schoolLat, longitude: schoolLng, accuracy: 0 }); return; }
+        if (cachedCoords && (Date.now() - cachedCoordsTime < 60000)) { resolve(cachedCoords); return; }
+        if (!navigator.geolocation) { reject(new Error("GPS unsupported")); return; }
+        navigator.geolocation.getCurrentPosition(
+          pos => { cachedCoords = pos.coords; cachedCoordsTime = Date.now(); resolve(pos.coords); },
+          err => reject(err),
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
+      });
+    }
+
+    async function verifyLocationAndPunch(teacher) {
+      const now = Date.now();
+      const delayMs = getPunchDelayMs();
+      if (isPunchInFlight[teacher.deviceId]) return;
+
+      const prevPunch = getPersistedLastPunch(teacher.deviceId);
+      if (delayMs > 0 && prevPunch > 0 && (now - prevPunch < delayMs)) {
+        const waitSec = Math.ceil((delayMs - (now - prevPunch)) / 1000);
+        globalScanPauseUntil = now + 1200;
+        setStatus(`<b>${escapeHtml(teacher.name)}</b> — Locked for ${waitSec}s (Already Punched)`, "warn", 1500, true);
+        return;
+      }
+
+      isPunchInFlight[teacher.deviceId] = true;
+      const isUniversalClient = getClientMode() === "universal";
+      const maxMeters = getMaxCampusMeters();
+
+      if (attendanceMode === "Only_Universal" && !isUniversalClient) {
+        isPunchInFlight[teacher.deviceId] = false;
+        setStatus("Blocked: Only Universal Kiosk devices allowed.", "error", 2000, true);
+        return;
+      }
+
+      if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
+
+      try {
+        const coords = await getFastCoordinates();
+        if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
+        const dist = calculateDistanceMeters(schoolLat, schoolLng, coords.latitude, coords.longitude);
+        if (dist <= maxMeters) {
+          sendAttendanceRealTime(teacher);
+        } else {
+          isPunchInFlight[teacher.deviceId] = false;
+          setStatus(`Outside boundary (${Math.round(dist)}m). Scanning...`, "error", 2000, true);
+        }
+      } catch (e) {
+        isPunchInFlight[teacher.deviceId] = false;
+        setStatus("Enable GPS / Location — scanning...", "warn", 2000, true);
+      }
+    }
+
+    function sendAttendanceRealTime(teacher) {
+      const punchStartTs = Date.now();
+      const punchCycleId = `${teacher.deviceId}_${punchStartTs}`;
+      setPersistedLastPunch(teacher.deviceId, punchStartTs);
+      isPunchInFlight[teacher.deviceId] = true;
+      globalScanPauseUntil = punchStartTs + GLOBAL_POST_PUNCH_PAUSE_MS;
+
+      const localTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      setStatus(`<b>${escapeHtml(teacher.name)}</b> — Marked at ${escapeHtml(localTime)}`, "success", STATUS_RESET_AFTER_MS, true);
+      speakFullNameSmoothly(teacher.name, punchCycleId);
+
+      fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({
+          userId: teacher.deviceId,
+          teacherName: teacher.name,
+          punchMode: "Human AI",
+          clientMode: getClientMode(),
+          deviceToken: getDeviceToken(),
+          isTempUniversal: isTempUniversalActive(),
+          timestamp: new Date().toISOString()
+        })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.status === "SUCCESS") {
+          setPersistedLastPunch(teacher.deviceId, Date.now());
+          setStatus(`<b>${escapeHtml(data.name || teacher.name)}</b> — ${escapeHtml(data.type || "Marked")} at ${escapeHtml(data.time || localTime)}`, "success", STATUS_RESET_AFTER_MS, true);
+        } else if (data && data.message) {
+          setStatus(`<b>${escapeHtml(teacher.name)}</b> — ${escapeHtml(data.message)}`, "warn", STATUS_RESET_AFTER_MS, true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        isPunchInFlight[teacher.deviceId] = false;
+        setPersistedLastPunch(teacher.deviceId, Date.now());
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s === null || s === undefined ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function escapeAttr(s) { return escapeHtml(s).replace(/'/g, "&#39;"); }
+
+    let placementSaveDebounce = null;
+    window.addEventListener("resize", () => {
+      if (!isSmallPopupUrl()) return;
+      clearTimeout(placementSaveDebounce);
+      placementSaveDebounce = setTimeout(() => saveCurrentWindowPlacement(false), 400);
+    });
+
+    setInterval(() => updateCountdownClock(), 1000);
+    setInterval(() => { updateModeLabels(); updateAdminTempPinDisplay(); }, 30000);
+    setInterval(() => { if (isModelLoaded && !isScanBusy && !isSyncing) fetchConfigAndTeachers(false); }, AUTO_SYNC_INTERVAL_MS);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && isModelLoaded && !isSyncing) {
+        updateModeLabels();
+        updateCountdownClock();
+        fetchConfigAndTeachers(false);
+      }
+    });
+
+    window.addEventListener("online", () => { if (isModelLoaded && !isSyncing) fetchConfigAndTeachers(false); });
+
+    const canStartKioskHere = fitSlimWindowIfPopup();
+    setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
+    getDeviceToken();
+    updateCountdownClock();
+    applyEnrollmentDeviceUI();
+    if (canStartKioskHere) loadModels();
+  </script>
+</body>
+</html>
