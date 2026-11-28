@@ -287,7 +287,7 @@
       </div>
 
       <p class="text-xs text-slate-400 mb-3">
-        टीचर चुनें और अपने मोबाइल/डिवाइस कैमरे या गैलरी से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन साफ़ फ़ोटो अटैच करके सेव करें।
+        टीचर चुनें और <b>Webcam</b> से लाइव फ़ोटो लें या <b>Upload</b> से मोबाइल/गैलरी की 3 फ़ोटो (Front, Left, Right) सेव करें।
       </p>
 
       <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
@@ -299,20 +299,37 @@
         <option value="">-- Loading teachers --</option>
       </select>
 
+      <!-- Live Webcam Preview for Direct Capture -->
+      <div class="relative w-full h-40 bg-black rounded-xl overflow-hidden border border-cyan-500/50 mb-3">
+        <video id="quick-enroll-video" autoplay muted playsinline></video>
+        <span class="absolute top-1.5 left-2 bg-slate-950/80 text-cyan-300 text-[10px] px-2 py-0.5 rounded-full border border-cyan-500/40">
+          ● Live Webcam Preview
+        </span>
+      </div>
+
       <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
       <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
       <input id="quick-file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('right', this)">
 
       <div class="grid grid-cols-3 gap-2 mb-3">
-        <button id="quick-btn-front" type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-          1. Front Photo<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Attach</span>
-        </button>
-        <button id="quick-btn-left" type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-          2. Left Photo<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Attach</span>
-        </button>
-        <button id="quick-btn-right" type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-          3. Right Photo<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Attach</span>
-        </button>
+        <!-- Front -->
+        <div id="quick-card-front" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('front')" class="bg-cyan-700 hover:bg-cyan-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+        </div>
+        <!-- Left -->
+        <div id="quick-card-left" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('left')" class="bg-cyan-700 hover:bg-cyan-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+        </div>
+        <!-- Right -->
+        <div id="quick-card-right" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Pending</span></div>
+          <button type="button" onclick="captureQuickFromWebcam('right')" class="bg-cyan-700 hover:bg-cyan-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+        </div>
       </div>
 
       <button id="quick-btn-save-3-samples" type="button" onclick="saveQuickThreeFaceSamples()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white py-2.5 rounded-lg text-xs font-semibold">
@@ -448,26 +465,43 @@
 
       <!-- Face Enrollment inside Admin -->
       <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
-        <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face (Attach 3 Photos)</h3>
+        <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face (Webcam or Upload)</h3>
         <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
         <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3">
           <option value="">-- Loading teachers --</option>
         </select>
+
+        <!-- Live Webcam Preview inside Admin -->
+        <div class="relative w-full h-36 bg-black rounded-xl overflow-hidden border border-sky-500/50 mb-3">
+          <video id="admin-enroll-video" autoplay muted playsinline></video>
+          <span class="absolute top-1.5 left-2 bg-slate-950/80 text-sky-300 text-[10px] px-2 py-0.5 rounded-full border border-sky-500/40">
+            ● Live Webcam Preview
+          </span>
+        </div>
 
         <input id="file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('front', this)">
         <input id="file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('left', this)">
         <input id="file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('right', this)">
 
         <div class="grid grid-cols-3 gap-2 mb-3">
-          <button id="btn-attach-front" type="button" onclick="triggerPhotoAttach('file-front')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-            1. Front Photo<br><span id="badge-front" class="text-[10px] text-amber-300">Attach</span>
-          </button>
-          <button id="btn-attach-left" type="button" onclick="triggerPhotoAttach('file-left')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-            2. Left Photo<br><span id="badge-left" class="text-[10px] text-amber-300">Attach</span>
-          </button>
-          <button id="btn-attach-right" type="button" onclick="triggerPhotoAttach('file-right')" class="bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center">
-            3. Right Photo<br><span id="badge-right" class="text-[10px] text-amber-300">Attach</span>
-          </button>
+          <!-- Front -->
+          <div id="admin-card-front" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="badge-front" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('front')" class="bg-sky-700 hover:bg-sky-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-front')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+          </div>
+          <!-- Left -->
+          <div id="admin-card-left" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="badge-left" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('left')" class="bg-sky-700 hover:bg-sky-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-left')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+          </div>
+          <!-- Right -->
+          <div id="admin-card-right" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+            <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="badge-right" class="text-[10px] text-amber-300">Pending</span></div>
+            <button type="button" onclick="captureAdminFromWebcam('right')" class="bg-sky-700 hover:bg-sky-600 text-white py-1 px-1.5 rounded text-[10px] font-semibold">📷 Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-right')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1 px-1.5 rounded text-[10px]">📁 Upload</button>
+          </div>
         </div>
 
         <button id="btn-save-3-samples" type="button" onclick="saveAllThreeFaceSamples()" class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-semibold">
@@ -503,6 +537,8 @@
     const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
 
     const video = document.getElementById("webcam");
+    const quickEnrollVideo = document.getElementById("quick-enroll-video");
+    const adminEnrollVideo = document.getElementById("admin-enroll-video");
     const overlayCanvas = document.getElementById("overlay");
     const overlayCtx = overlayCanvas.getContext("2d");
     const camFrame = document.getElementById("cam-frame");
@@ -576,32 +612,24 @@
       const w = bw * scale;
       const h = bh * scale;
 
-      // Mirror X coordinate for front camera so box matches mirrored video
       if (useFrontCamera) {
         x = cw - (x + w);
       }
 
-      // Draw corner-styled focus brackets
       const cornerLen = Math.min(22, w * 0.25, h * 0.25);
       overlayCtx.strokeStyle = colorHex || "#38bdf8";
       overlayCtx.lineWidth = 3;
       overlayCtx.lineCap = "round";
 
-      // Subtle full rectangle
       overlayCtx.save();
       overlayCtx.globalAlpha = 0.28;
       overlayCtx.strokeRect(x, y, w, h);
       overlayCtx.restore();
 
-      // 4 bright focus corners
       overlayCtx.beginPath();
-      // Top-left
       overlayCtx.moveTo(x, y + cornerLen); overlayCtx.lineTo(x, y); overlayCtx.lineTo(x + cornerLen, y);
-      // Top-right
       overlayCtx.moveTo(x + w - cornerLen, y); overlayCtx.lineTo(x + w, y); overlayCtx.lineTo(x + w, y + cornerLen);
-      // Bottom-right
       overlayCtx.moveTo(x + w, y + h - cornerLen); overlayCtx.lineTo(x + w, y + h); overlayCtx.lineTo(x + w - cornerLen, y + h);
-      // Bottom-left
       overlayCtx.moveTo(x + cornerLen, y + h); overlayCtx.lineTo(x, y + h); overlayCtx.lineTo(x, y + h - cornerLen);
       overlayCtx.stroke();
 
@@ -709,6 +737,25 @@
       });
     }
 
+    function attachStreamToPreview(videoEl) {
+      if (!videoEl) return;
+      if (currentStream) {
+        videoEl.srcObject = currentStream;
+        enforceVideoMirror(videoEl, useFrontCamera);
+        videoEl.play().catch(() => {});
+      } else {
+        startCamera();
+      }
+    }
+
+    function detachStreamFromPreview(videoEl) {
+      if (!videoEl) return;
+      try {
+        videoEl.pause();
+        videoEl.srcObject = null;
+      } catch (e) {}
+    }
+
     function openTeacherEnrollAccess() {
       const pin = prompt("Enter Enrollment PIN:");
       if (pin === TEACHER_ENROLL_PIN) {
@@ -716,12 +763,14 @@
         resetQuickCapturedSamples();
         populateTeacherDropdowns();
         fetchConfigAndTeachers(false);
+        attachStreamToPreview(quickEnrollVideo);
       } else if (pin !== null) {
         alert("Invalid Enrollment PIN!");
       }
     }
 
     function closeTeacherEnrollModal() {
+      detachStreamFromPreview(quickEnrollVideo);
       document.getElementById("teacher-enroll-modal").classList.add("hidden");
     }
 
@@ -738,21 +787,21 @@
 
     function updateQuickAngleBadges() {
       [
-        { key: "front", id: "quick-badge-front", btnId: "quick-btn-front" },
-        { key: "left", id: "quick-badge-left", btnId: "quick-btn-left" },
-        { key: "right", id: "quick-badge-right", btnId: "quick-btn-right" }
+        { key: "front", id: "quick-badge-front", cardId: "quick-card-front" },
+        { key: "left", id: "quick-badge-left", cardId: "quick-card-left" },
+        { key: "right", id: "quick-badge-right", cardId: "quick-card-right" }
       ].forEach(item => {
         const badge = document.getElementById(item.id);
-        const btn = document.getElementById(item.btnId);
+        const card = document.getElementById(item.cardId);
         const done = Array.isArray(quickCapturedSlots[item.key]) && quickCapturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
         if (badge) {
-          badge.innerText = done ? "✓ Done" : "Attach";
+          badge.innerText = done ? "✓ Done" : "Pending";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
         }
-        if (btn) {
-          btn.className = done
-            ? "bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500 text-emerald-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-            : "bg-slate-950 hover:bg-slate-800 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center";
+        if (card) {
+          card.className = done
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
         }
       });
     }
@@ -775,14 +824,71 @@
       if (inp) { inp.value = ""; inp.click(); }
     }
 
+    // 640px Canvas Resize Fix for Mobile High-Res Photos
     async function extractHumanEmbeddingFromFile(file) {
       const img = await loadFileAsImage(file);
-      const res = await human.detect(img);
+      const maxDim = 640;
+      const origW = img.naturalWidth || img.width;
+      const origH = img.naturalHeight || img.height;
+      const scale = Math.min(1, maxDim / Math.max(origW, origH));
+      const c = document.createElement("canvas");
+      c.width = Math.max(160, Math.round(origW * scale));
+      c.height = Math.max(160, Math.round(origH * scale));
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+
+      const res = await human.detect(c);
       const face = res && res.face && res.face[0];
       if (!face || !face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
         return null;
       }
       return Array.from(face.embedding);
+    }
+
+    // Direct Live Webcam Capture (Computer USB Webcam or Mobile Live Camera)
+    async function extractHumanEmbeddingFromLiveVideo(videoEl) {
+      const sourceVideo = (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) ? videoEl : video;
+      if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
+        throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
+      }
+      const maxDim = 640;
+      const scale = Math.min(1, maxDim / Math.max(sourceVideo.videoWidth, sourceVideo.videoHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
+      c.height = Math.max(160, Math.round(sourceVideo.videoHeight * scale));
+      const ctx = c.getContext("2d");
+      ctx.drawImage(sourceVideo, 0, 0, c.width, c.height);
+
+      const res = await human.detect(c);
+      const face = res && res.face && res.face[0];
+      if (!face || !face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
+        return null;
+      }
+      return Array.from(face.embedding);
+    }
+
+    async function captureQuickFromWebcam(angleKey) {
+      const teacherId = document.getElementById("quick-enroll-teacher-select").value;
+      if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      quickCapturedSlots[angleKey] = null;
+      updateQuickAngleBadges();
+      setQuickEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
+
+      try {
+        const embedding = await extractHumanEmbeddingFromLiveVideo(quickEnrollVideo);
+        if (!embedding) {
+          setQuickEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
+          return;
+        }
+        quickCapturedSlots[angleKey] = embedding;
+        updateQuickAngleBadges();
+        setQuickEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
+      } catch (err) {
+        setQuickEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
     }
 
     async function handleQuickPhotoAttach(angleKey, inputEl) {
@@ -811,7 +917,7 @@
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [quickCapturedSlots.front, quickCapturedSlots.left, quickCapturedSlots.right];
       if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
-        setQuickEnrollStatusText("All 3 photos (Front, Left, Right) must be attached before saving!", "error");
+        setQuickEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
         return;
       }
       setQuickEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
@@ -933,6 +1039,8 @@
           currentStream = null;
         }
         if (video) { video.pause(); video.srcObject = null; }
+        detachStreamFromPreview(quickEnrollVideo);
+        detachStreamFromPreview(adminEnrollVideo);
         clearOverlayBox();
       } catch (e) {}
     }
@@ -1262,21 +1370,21 @@
 
     function updateAngleBadges() {
       [
-        { key: "front", id: "badge-front", btnId: "btn-attach-front" },
-        { key: "left", id: "badge-left", btnId: "btn-attach-left" },
-        { key: "right", id: "badge-right", btnId: "btn-attach-right" }
+        { key: "front", id: "badge-front", cardId: "admin-card-front" },
+        { key: "left", id: "badge-left", cardId: "admin-card-left" },
+        { key: "right", id: "badge-right", cardId: "admin-card-right" }
       ].forEach(item => {
         const badge = document.getElementById(item.id);
-        const btn = document.getElementById(item.btnId);
+        const card = document.getElementById(item.cardId);
         const done = Array.isArray(capturedSlots[item.key]) && capturedSlots[item.key].length === HUMAN_EMBEDDING_LENGTH;
         if (badge) {
-          badge.innerText = done ? "✓ Done" : "Attach";
+          badge.innerText = done ? "✓ Done" : "Pending";
           badge.className = done ? "text-[10px] text-emerald-400 font-bold" : "text-[10px] text-amber-300";
         }
-        if (btn) {
-          btn.className = done
-            ? "bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500 text-emerald-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center"
-            : "bg-slate-900 hover:bg-slate-700 border border-slate-600 text-slate-200 py-2.5 px-2 rounded-lg text-[11px] font-semibold text-center";
+        if (card) {
+          card.className = done
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
         }
       });
     }
@@ -1297,6 +1405,30 @@
       if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
       const inp = document.getElementById(inputId);
       if (inp) { inp.value = ""; inp.click(); }
+    }
+
+    async function captureAdminFromWebcam(angleKey) {
+      const teacherId = document.getElementById("enroll-teacher-select").value;
+      if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
+      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+
+      const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
+      capturedSlots[angleKey] = null;
+      updateAngleBadges();
+      setEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
+
+      try {
+        const embedding = await extractHumanEmbeddingFromLiveVideo(adminEnrollVideo);
+        if (!embedding) {
+          setEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
+          return;
+        }
+        capturedSlots[angleKey] = embedding;
+        updateAngleBadges();
+        setEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
+      } catch (err) {
+        setEnrollStatusText(`${photoLabel} error: ` + err.message, "error");
+      }
     }
 
     function loadFileAsImage(file) {
@@ -1579,12 +1711,16 @@
         renderUniversalDevicesList();
         updateAdminTempPinDisplay();
         fetchConfigAndTeachers(true);
+        attachStreamToPreview(adminEnrollVideo);
       } else if (pin !== null) {
         alert("Invalid admin password!");
       }
     }
 
-    function closeAdminModal() { document.getElementById("admin-modal").classList.add("hidden"); }
+    function closeAdminModal() {
+      detachStreamFromPreview(adminEnrollVideo);
+      document.getElementById("admin-modal").classList.add("hidden");
+    }
 
     function switchCamera() {
       useFrontCamera = !useFrontCamera;
@@ -1610,6 +1746,12 @@
         video.srcObject = stream;
         video.play().catch(() => {});
         enforceVideoMirror(video, useFrontCamera);
+        if (!document.getElementById("teacher-enroll-modal").classList.contains("hidden")) {
+          attachStreamToPreview(quickEnrollVideo);
+        }
+        if (!document.getElementById("admin-modal").classList.contains("hidden")) {
+          attachStreamToPreview(adminEnrollVideo);
+        }
         setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
         startFastScanLoop();
       })
@@ -1747,7 +1889,7 @@
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [capturedSlots.front, capturedSlots.left, capturedSlots.right];
       if (!samples.every(s => Array.isArray(s) && s.length === HUMAN_EMBEDDING_LENGTH)) {
-        setEnrollStatusText("All 3 photos (Front, Left, Right) must be attached before saving!", "error");
+        setEnrollStatusText("All 3 photos (Front, Left, Right) must be captured before saving!", "error");
         return;
       }
       setEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
