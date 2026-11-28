@@ -30,8 +30,7 @@
       object-position: center center;
       transition: transform 0.1s ease;
     }
-    canvas#overlay,
-    canvas#fs-cam-overlay {
+    canvas#overlay {
       position: absolute;
       top: 0;
       left: 0;
@@ -279,51 +278,6 @@
     </div>
   </main>
 
-  <!-- In-App Full-Screen Live Camera Modal (For Mobile & Instant Green-Box Capture) -->
-  <div id="fullscreen-enroll-cam" class="hidden fixed inset-0 bg-black z-[100] flex flex-col justify-between">
-    <div id="fs-cam-stage" class="relative w-full h-full flex-grow overflow-hidden bg-black">
-      <video id="fs-cam-video" autoplay muted playsinline></video>
-      <canvas id="fs-cam-overlay"></canvas>
-
-      <!-- Top Bar -->
-      <div class="absolute top-0 inset-x-0 z-20 p-3 flex items-center justify-between bg-gradient-to-b from-black/85 to-transparent">
-        <div>
-          <div id="fs-cam-title" class="text-sm font-bold text-cyan-300">Capture Front Photo</div>
-          <div id="fs-cam-status" class="text-xs font-semibold text-amber-300">चेहरा कैमरे के सामने रखें...</div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick="toggleFullscreenCameraFacing()"
-            class="bg-slate-900/90 hover:bg-slate-800 text-sky-300 border border-sky-500/50 px-3 py-1.5 rounded-full text-xs font-semibold"
-          >
-            🔄 Front / Back
-          </button>
-          <button
-            type="button"
-            onclick="closeFullscreenEnrollCam()"
-            class="bg-rose-950/90 hover:bg-rose-900 text-rose-200 border border-rose-500/60 px-3 py-1.5 rounded-full text-xs font-bold"
-          >
-            ✕
-          </button>
-        </div>
-      </div>
-
-      <!-- Bottom Capture Controls -->
-      <div class="absolute bottom-0 inset-x-0 z-20 p-5 flex flex-col items-center gap-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
-        <button
-          id="fs-capture-btn"
-          type="button"
-          onclick="captureFromFullscreenCam()"
-          class="w-full max-w-xs py-3.5 px-6 rounded-full text-sm font-bold shadow-2xl transition-all bg-slate-700 text-slate-300 border-2 border-slate-500"
-        >
-          📸 Capture Photo
-        </button>
-        <p class="text-[11px] text-slate-300 text-center">हरा बॉक्स (Face Ready ✓) दिखते ही Capture दबाएँ</p>
-      </div>
-    </div>
-  </div>
-
   <!-- Standalone Teacher Face Enrollment Modal (PIN: 123) -->
   <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-cyan-600/70 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
@@ -353,28 +307,28 @@
         </span>
       </div>
 
-      <input id="quick-file-front" type="file" accept="image/*" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
-      <input id="quick-file-left" type="file" accept="image/*" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
-      <input id="quick-file-right" type="file" accept="image/*" class="hidden" onchange="handleQuickPhotoAttach('right', this)">
+      <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
+      <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
+      <input id="quick-file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('right', this)">
 
       <div class="grid grid-cols-3 gap-2 mb-3">
         <!-- Front -->
         <div id="quick-card-front" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickLiveSmart('front')" class="quick-cam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+          <button type="button" onclick="captureQuickFromWebcam('front')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
         </div>
         <!-- Left -->
         <div id="quick-card-left" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickLiveSmart('left')" class="quick-cam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+          <button type="button" onclick="captureQuickFromWebcam('left')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
         </div>
         <!-- Right -->
         <div id="quick-card-right" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickLiveSmart('right')" class="quick-cam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+          <button type="button" onclick="captureQuickFromWebcam('right')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
         </div>
       </div>
 
@@ -525,28 +479,28 @@
           </span>
         </div>
 
-        <input id="file-front" type="file" accept="image/*" class="hidden" onchange="handlePhotoAttach('front', this)">
-        <input id="file-left" type="file" accept="image/*" class="hidden" onchange="handlePhotoAttach('left', this)">
-        <input id="file-right" type="file" accept="image/*" class="hidden" onchange="handlePhotoAttach('right', this)">
+        <input id="file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('front', this)">
+        <input id="file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('left', this)">
+        <input id="file-right" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('right', this)">
 
         <div class="grid grid-cols-3 gap-2 mb-3">
           <!-- Front -->
           <div id="admin-card-front" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="badge-front" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminLiveSmart('front')" class="admin-cam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-front')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+            <button type="button" onclick="captureAdminFromWebcam('front')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
           </div>
           <!-- Left -->
           <div id="admin-card-left" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="badge-left" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminLiveSmart('left')" class="admin-cam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-left')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+            <button type="button" onclick="captureAdminFromWebcam('left')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
           </div>
           <!-- Right -->
           <div id="admin-card-right" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="badge-right" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminLiveSmart('right')" class="admin-cam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Live Cam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-right')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Gallery</button>
+            <button type="button" onclick="captureAdminFromWebcam('right')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
           </div>
         </div>
 
@@ -585,11 +539,6 @@
     const video = document.getElementById("webcam");
     const quickEnrollVideo = document.getElementById("quick-enroll-video");
     const adminEnrollVideo = document.getElementById("admin-enroll-video");
-    const fsCamModal = document.getElementById("fullscreen-enroll-cam");
-    const fsCamStage = document.getElementById("fs-cam-stage");
-    const fsCamVideo = document.getElementById("fs-cam-video");
-    const fsCamOverlay = document.getElementById("fs-cam-overlay");
-    const fsCamCtx = fsCamOverlay.getContext("2d");
     const overlayCanvas = document.getElementById("overlay");
     const overlayCtx = overlayCanvas.getContext("2d");
     const camFrame = document.getElementById("cam-frame");
@@ -624,16 +573,6 @@
     let lastSpokenPunchKey = "";
     let candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
 
-    // Full-screen in-app enrollment camera state
-    let fsCamActive = false;
-    let fsCamTargetMode = "quick";
-    let fsCamTargetAngle = "front";
-    let fsCamUseFront = false;
-    let fsCamStream = null;
-    let fsCamTimerId = null;
-    let fsCamBusy = false;
-    let fsLatestEmbedding = null;
-
     let capturedSlots = { front: null, left: null, right: null };
     let quickCapturedSlots = { front: null, left: null, right: null };
     let cachedCoords = null;
@@ -653,14 +592,24 @@
       if (quickPreview) quickPreview.classList.toggle("hidden", mobile);
       if (adminPreview) adminPreview.classList.toggle("hidden", mobile);
 
-      document.querySelectorAll(".quick-cam-btn, .admin-cam-btn").forEach(btn => {
-        btn.innerText = mobile ? "📷 Live Camera" : "📷 Use Webcam";
+      document.querySelectorAll(".desktop-webcam-btn").forEach(btn => {
+        btn.classList.toggle("hidden", mobile);
+      });
+
+      document.querySelectorAll(".mobile-upload-btn").forEach(btn => {
+        if (mobile) {
+          btn.innerText = "📷 Mobile Camera";
+          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded text-[10px] font-semibold";
+        } else {
+          btn.innerText = "📁 Upload";
+          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold";
+        }
       });
 
       if (quickHint) {
         quickHint.innerHTML = mobile
-          ? "टीचर चुनें और <b>Live Camera</b> दबाएँ—फुल-स्क्रीन कैमरे में हरा बॉक्स दिखते ही <b>Front</b>, <b>Left</b>, और <b>Right</b> कैप्चर करें।"
-          : "टीचर चुनें और <b>Use Webcam</b> से लाइव फ़ोटो लें या <b>Gallery</b> से 3 फ़ोटो (Front, Left, Right) सेव करें।";
+          ? "टीचर चुनें और <b>Mobile Camera</b> दबाकर मोबाइल के फुल-स्क्रीन कैमरे से <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन फ़ोटो लेकर सेव करें।"
+          : "टीचर चुनें और <b>Use Webcam</b> से लाइव फ़ोटो लें या <b>Upload</b> से 3 फ़ोटो (Front, Left, Right) सेव करें।";
       }
     }
 
@@ -673,19 +622,19 @@
       overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
     }
 
-    function drawBoxOnCanvas(canvasEl, ctx, containerEl, videoEl, faceBox, label, colorHex, mirrored) {
-      if (!canvasEl || !ctx || !videoEl || !videoEl.videoWidth || !videoEl.videoHeight) return;
-      const cw = containerEl.clientWidth || 250;
-      const ch = containerEl.clientHeight || 210;
-      if (canvasEl.width !== cw || canvasEl.height !== ch) {
-        canvasEl.width = cw;
-        canvasEl.height = ch;
+    function drawLiveFocusBox(faceBox, label, colorHex) {
+      if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
+      const cw = camFrame.clientWidth || 250;
+      const ch = camFrame.clientHeight || 210;
+      if (overlayCanvas.width !== cw || overlayCanvas.height !== ch) {
+        overlayCanvas.width = cw;
+        overlayCanvas.height = ch;
       }
-      ctx.clearRect(0, 0, cw, ch);
+      overlayCtx.clearRect(0, 0, cw, ch);
       if (!faceBox || faceBox.length < 4) return;
 
-      const vw = videoEl.videoWidth;
-      const vh = videoEl.videoHeight;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
       const scale = Math.max(cw / vw, ch / vh);
       const renderedW = vw * scale;
       const renderedH = vh * scale;
@@ -698,239 +647,38 @@
       const w = bw * scale;
       const h = bh * scale;
 
-      if (mirrored) {
+      if (useFrontCamera) {
         x = cw - (x + w);
       }
 
-      const cornerLen = Math.min(28, w * 0.25, h * 0.25);
-      ctx.strokeStyle = colorHex || "#38bdf8";
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = "round";
+      const cornerLen = Math.min(22, w * 0.25, h * 0.25);
+      overlayCtx.strokeStyle = colorHex || "#38bdf8";
+      overlayCtx.lineWidth = 3;
+      overlayCtx.lineCap = "round";
 
-      ctx.save();
-      ctx.globalAlpha = 0.25;
-      ctx.strokeRect(x, y, w, h);
-      ctx.restore();
+      overlayCtx.save();
+      overlayCtx.globalAlpha = 0.28;
+      overlayCtx.strokeRect(x, y, w, h);
+      overlayCtx.restore();
 
-      ctx.beginPath();
-      ctx.moveTo(x, y + cornerLen); ctx.lineTo(x, y); ctx.lineTo(x + cornerLen, y);
-      ctx.moveTo(x + w - cornerLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cornerLen);
-      ctx.moveTo(x + w, y + h - cornerLen); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - cornerLen, y + h);
-      ctx.moveTo(x + cornerLen, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - cornerLen);
-      ctx.stroke();
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(x, y + cornerLen); overlayCtx.lineTo(x, y); overlayCtx.lineTo(x + cornerLen, y);
+      overlayCtx.moveTo(x + w - cornerLen, y); overlayCtx.lineTo(x + w, y); overlayCtx.lineTo(x + w, y + cornerLen);
+      overlayCtx.moveTo(x + w, y + h - cornerLen); overlayCtx.lineTo(x + w, y + h); overlayCtx.lineTo(x + w - cornerLen, y + h);
+      overlayCtx.moveTo(x + cornerLen, y + h); overlayCtx.lineTo(x, y + h); overlayCtx.lineTo(x, y + h - cornerLen);
+      overlayCtx.stroke();
 
       if (label) {
-        ctx.font = "bold 12px Segoe UI, Arial, sans-serif";
-        const textW = ctx.measureText(label).width;
-        const padX = 7;
-        const boxY = Math.max(8, y - 24);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-        ctx.fillRect(x, boxY, textW + padX * 2, 20);
-        ctx.fillStyle = colorHex || "#38bdf8";
-        ctx.fillText(label, x + padX, boxY + 14);
+        overlayCtx.font = "bold 11px Segoe UI, Arial, sans-serif";
+        const textW = overlayCtx.measureText(label).width;
+        const padX = 6;
+        const boxY = Math.max(4, y - 22);
+        overlayCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        overlayCtx.fillRect(x, boxY, textW + padX * 2, 18);
+        overlayCtx.fillStyle = colorHex || "#38bdf8";
+        overlayCtx.fillText(label, x + padX, boxY + 13);
       }
     }
-
-    function drawLiveFocusBox(faceBox, label, colorHex) {
-      drawBoxOnCanvas(overlayCanvas, overlayCtx, camFrame, video, faceBox, label, colorHex, useFrontCamera);
-    }
-
-    // ==================== IN-APP FULL-SCREEN LIVE CAMERA ====================
-    function openFullscreenEnrollCam(mode, angleKey) {
-      const selectId = mode === "admin" ? "enroll-teacher-select" : "quick-enroll-teacher-select";
-      const teacherId = document.getElementById(selectId).value;
-      if (!teacherId) {
-        if (mode === "admin") setEnrollStatusText("Please select a teacher first.", "error");
-        else setQuickEnrollStatusText("Please select a teacher first.", "error");
-        return;
-      }
-      if (!isModelLoaded || !human) {
-        if (mode === "admin") setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
-        else setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
-        return;
-      }
-
-      fsCamTargetMode = mode;
-      fsCamTargetAngle = angleKey;
-      fsLatestEmbedding = null;
-      fsCamActive = true;
-
-      const labelMap = { front: "1. Front Photo", left: "2. Left Photo", right: "3. Right Photo" };
-      document.getElementById("fs-cam-title").innerText = `Capture ${labelMap[angleKey] || angleKey}`;
-      updateFsCamUiState(false, "कैमरा चालू हो रहा है...");
-
-      stopCameraCompletely();
-
-      fsCamModal.classList.remove("hidden");
-      startFullscreenCameraStream();
-    }
-
-    function updateFsCamUiState(isReady, msg) {
-      const statusEl = document.getElementById("fs-cam-status");
-      const btn = document.getElementById("fs-capture-btn");
-      if (statusEl) {
-        statusEl.innerText = msg;
-        statusEl.className = isReady ? "text-xs font-bold text-emerald-400" : "text-xs font-semibold text-amber-300";
-      }
-      if (btn) {
-        if (isReady) {
-          btn.className = "w-full max-w-xs py-3.5 px-6 rounded-full text-sm font-bold shadow-2xl transition-all bg-emerald-600 hover:bg-emerald-500 text-white border-2 border-emerald-300 scale-105";
-          btn.innerText = "📸 Capture Photo (Face Ready ✓)";
-        } else {
-          btn.className = "w-full max-w-xs py-3.5 px-6 rounded-full text-sm font-bold shadow-2xl transition-all bg-slate-700 text-slate-300 border-2 border-slate-500";
-          btn.innerText = "📸 Capture Photo";
-        }
-      }
-    }
-
-    function startFullscreenCameraStream() {
-      if (fsCamStream) {
-        fsCamStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
-        fsCamStream = null;
-      }
-      if (fsCamTimerId) { clearInterval(fsCamTimerId); fsCamTimerId = null; }
-      fsLatestEmbedding = null;
-      fsCamCtx.clearRect(0, 0, fsCamOverlay.width, fsCamOverlay.height);
-      enforceVideoMirror(fsCamVideo, fsCamUseFront);
-
-      navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: fsCamUseFront ? "user" : "environment",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: false
-      })
-      .then(stream => {
-        if (!fsCamActive) {
-          stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
-          return;
-        }
-        fsCamStream = stream;
-        fsCamVideo.srcObject = stream;
-        fsCamVideo.play().catch(() => {});
-        enforceVideoMirror(fsCamVideo, fsCamUseFront);
-        updateFsCamUiState(false, "चेहरा कैमरे के सामने लाएँ...");
-        fsCamTimerId = setInterval(runFullscreenCamDetection, 350);
-      })
-      .catch(err => {
-        updateFsCamUiState(false, "Camera error: " + err.message);
-      });
-    }
-
-    function toggleFullscreenCameraFacing() {
-      fsCamUseFront = !fsCamUseFront;
-      startFullscreenCameraStream();
-    }
-
-    async function runFullscreenCamDetection() {
-      if (!fsCamActive || fsCamBusy || !human || !isModelLoaded || fsCamVideo.readyState < 2 || !fsCamVideo.videoWidth) return;
-      fsCamBusy = true;
-      try {
-        // Resize frame to 320px so mobile WebGL generates 1024-pt embedding fast without choking
-        const maxDim = 320;
-        const scale = Math.min(1, maxDim / Math.max(fsCamVideo.videoWidth, fsCamVideo.videoHeight));
-        const c = document.createElement("canvas");
-        c.width = Math.max(160, Math.round(fsCamVideo.videoWidth * scale));
-        c.height = Math.max(160, Math.round(fsCamVideo.videoHeight * scale));
-        const ctx = c.getContext("2d");
-        ctx.drawImage(fsCamVideo, 0, 0, c.width, c.height);
-
-        const res = await human.detect(c);
-        const face = res && res.face && res.face[0];
-
-        if (face && face.box) {
-          const invScale = fsCamVideo.videoWidth / c.width;
-          const scaledBox = [
-            face.box[0] * invScale,
-            face.box[1] * invScale,
-            face.box[2] * invScale,
-            face.box[3] * invScale
-          ];
-
-          if (face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
-            fsLatestEmbedding = Array.from(face.embedding);
-            drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, scaledBox, "Face Ready ✓", "#22c55e", fsCamUseFront);
-            updateFsCamUiState(true, "चेहरा लॉक है — अब Capture दबाएँ!");
-          } else {
-            fsLatestEmbedding = null;
-            const embLen = face.embedding ? face.embedding.length : 0;
-            drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, scaledBox, `Focusing (${embLen})...`, "#facc15", fsCamUseFront);
-            updateFsCamUiState(false, "चेहरा थोड़ा और सीधा और साफ़ रखें...");
-          }
-        } else {
-          fsLatestEmbedding = null;
-          fsCamCtx.clearRect(0, 0, fsCamOverlay.width, fsCamOverlay.height);
-          updateFsCamUiState(false, "चेहरा नहीं दिख रहा — कैमरे के सामने आएँ");
-        }
-      } catch (e) {
-      } finally {
-        fsCamBusy = false;
-      }
-    }
-
-    async function captureFromFullscreenCam() {
-      let embedding = fsLatestEmbedding;
-      if (!embedding) {
-        updateFsCamUiState(false, "चेहरा कैप्चर हो रहा है...");
-        try {
-          embedding = await extractHumanEmbeddingFromLiveVideo(fsCamVideo);
-        } catch (e) {
-          embedding = null;
-        }
-      }
-
-      if (!embedding || embedding.length !== HUMAN_EMBEDDING_LENGTH) {
-        updateFsCamUiState(false, "चेहरा साफ़ नहीं मिला — हरा बॉक्स आने दें फिर Capture दबाएँ।");
-        return;
-      }
-
-      const labelMap = { front: "Front Photo", left: "Left Photo", right: "Right Photo" };
-      const photoLabel = labelMap[fsCamTargetAngle] || fsCamTargetAngle;
-
-      if (fsCamTargetMode === "admin") {
-        capturedSlots[fsCamTargetAngle] = embedding;
-        updateAngleBadges();
-        setEnrollStatusText(`${photoLabel} captured successfully!`, "success");
-      } else {
-        quickCapturedSlots[fsCamTargetAngle] = embedding;
-        updateQuickAngleBadges();
-        setQuickEnrollStatusText(`${photoLabel} captured successfully!`, "success");
-      }
-
-      closeFullscreenEnrollCam();
-    }
-
-    function closeFullscreenEnrollCam() {
-      fsCamActive = false;
-      fsLatestEmbedding = null;
-      if (fsCamTimerId) { clearInterval(fsCamTimerId); fsCamTimerId = null; }
-      if (fsCamStream) {
-        fsCamStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
-        fsCamStream = null;
-      }
-      try { fsCamVideo.pause(); fsCamVideo.srcObject = null; } catch (e) {}
-      fsCamCtx.clearRect(0, 0, fsCamOverlay.width, fsCamOverlay.height);
-      fsCamModal.classList.add("hidden");
-      startCamera();
-    }
-
-    function captureQuickLiveSmart(angleKey) {
-      if (isMobileDevice()) {
-        openFullscreenEnrollCam("quick", angleKey);
-      } else {
-        captureQuickFromWebcam(angleKey);
-      }
-    }
-
-    function captureAdminLiveSmart(angleKey) {
-      if (isMobileDevice()) {
-        openFullscreenEnrollCam("admin", angleKey);
-      } else {
-        captureAdminFromWebcam(angleKey);
-      }
-    }
-    // =========================================================================
 
     function cosineSimilarity(a, b) {
       if (!a || !b || a.length !== b.length) return 0;
@@ -1112,7 +860,7 @@
       if (inp) { inp.value = ""; inp.click(); }
     }
 
-    // Gallery / Upload photo extraction with auto-rotation & low-RAM resize
+    // Mobile-safe face extraction (WASM/CPU backend + EXIF rotation + 4-angle fallback)
     async function extractHumanEmbeddingFromFile(file) {
       let source = null;
       let objectUrl = null;
@@ -1141,7 +889,7 @@
         origH = source.naturalHeight || source.height;
       }
 
-      const maxDim = isMobileDevice() ? 320 : 640;
+      const maxDim = isMobileDevice() ? 480 : 640;
       const scale = Math.min(1, maxDim / Math.max(origW, origH));
       const baseW = Math.max(160, Math.round(origW * scale));
       const baseH = Math.max(160, Math.round(origH * scale));
@@ -1187,13 +935,13 @@
       return foundEmbedding;
     }
 
-    // Direct Live Video Capture
+    // Desktop USB Webcam Direct Capture
     async function extractHumanEmbeddingFromLiveVideo(videoEl) {
       const sourceVideo = (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) ? videoEl : video;
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
-        throw new Error("Camera is not ready yet. Please wait 2 seconds.");
+        throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
       }
-      const maxDim = isMobileDevice() ? 320 : 640;
+      const maxDim = 640;
       const scale = Math.min(1, maxDim / Math.max(sourceVideo.videoWidth, sourceVideo.videoHeight));
       const c = document.createElement("canvas");
       c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
@@ -1243,7 +991,7 @@
       try {
         const embedding = await extractHumanEmbeddingFromFile(file);
         if (!embedding) {
-          setQuickEnrollStatusText(`${photoLabel}: no clear face found — use Live Camera instead.`, "error");
+          setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
           return;
         }
         quickCapturedSlots[angleKey] = embedding;
@@ -1783,7 +1531,7 @@
       try {
         const embedding = await extractHumanEmbeddingFromFile(file);
         if (!embedding) {
-          setEnrollStatusText(`${photoLabel}: no clear face found — use Live Camera instead.`, "error");
+          setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
           return;
         }
         capturedSlots[angleKey] = embedding;
@@ -2057,7 +1805,6 @@
     }
 
     function startCamera(retryCount = 0) {
-      if (fsCamActive) return;
       if (currentStream) {
         currentStream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
         currentStream = null;
@@ -2072,10 +1819,6 @@
         audio: false
       })
       .then(stream => {
-        if (fsCamActive) {
-          stream.getTracks().forEach(track => { try { track.stop(); } catch (e) {} });
-          return;
-        }
         currentStream = stream;
         video.srcObject = stream;
         video.play().catch(() => {});
@@ -2266,6 +2009,34 @@
       });
     }
 
+    async function initHumanWithBackend(HumanCtor, backendName) {
+      const instance = new HumanCtor({
+        backend: backendName,
+        wasmPath: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm/dist/",
+        modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/",
+        cacheSensitivity: 0,
+        filter: { enabled: false },
+        face: {
+          enabled: true,
+          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.50 },
+          mesh: { enabled: true },
+          iris: { enabled: false },
+          description: { enabled: true },
+          emotion: { enabled: false },
+          antispoof: { enabled: false },
+          liveness: { enabled: false }
+        },
+        body: { enabled: false },
+        hand: { enabled: false },
+        object: { enabled: false },
+        gesture: { enabled: false },
+        segmentation: { enabled: false }
+      });
+      await instance.load();
+      await instance.warmup();
+      return instance;
+    }
+
     async function loadModels() {
       if (isModelLoading || isModelLoaded) return;
       isModelLoading = true;
@@ -2276,33 +2047,28 @@
         loadingBox.innerText = "Loading Human AI Engine (1024-pt)...";
         await ensureHumanScript();
         const HumanCtor = window.Human.Human || window.Human.default || window.Human;
-        human = new HumanCtor({
-          backend: "webgl",
-          modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/",
-          cacheSensitivity: 0,
-          filter: { enabled: false },
-          face: {
-            enabled: true,
-            detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.55 },
-            mesh: { enabled: true },
-            iris: { enabled: false },
-            description: { enabled: true },
-            emotion: { enabled: false },
-            antispoof: { enabled: false },
-            liveness: { enabled: false }
-          },
-          body: { enabled: false },
-          hand: { enabled: false },
-          object: { enabled: false },
-          gesture: { enabled: false },
-          segmentation: { enabled: false }
-        });
 
-        await human.load();
-        await human.warmup();
+        // Mobile uses WASM/CPU so Android WebGL never drops the 1024-pt embedding; Desktop uses fast WebGL
+        const preferredBackends = isMobileDevice() ? ["wasm", "cpu"] : ["webgl", "wasm", "cpu"];
+        let activeBackend = "";
+        let lastErr = null;
+
+        for (const b of preferredBackends) {
+          try {
+            loadingBox.innerText = `Loading Human AI (${b.toUpperCase()})...`;
+            human = await initHumanWithBackend(HumanCtor, b);
+            activeBackend = b;
+            break;
+          } catch (e) {
+            lastErr = e;
+            human = null;
+          }
+        }
+
+        if (!human) throw lastErr || new Error("Failed to initialize Human AI backend");
 
         isModelLoaded = true;
-        loadingBox.innerText = "Human AI Ready (1024-pt + Live Focus Box)";
+        loadingBox.innerText = `Human AI Ready (${activeBackend.toUpperCase()} • 1024-pt)`;
         loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
         startCamera();
         fetchConfigAndTeachers(false);
@@ -2320,7 +2086,6 @@
         !isModelLoaded ||
         !human ||
         isScanBusy ||
-        fsCamActive ||
         Date.now() < globalScanPauseUntil ||
         video.readyState < 2 ||
         video.paused ||
@@ -2338,7 +2103,6 @@
         let invScale = 1;
 
         if (isMobileDevice()) {
-          // Lightweight 320px canvas on mobile so WebGL never chokes
           const maxDim = 320;
           const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
           const c = document.createElement("canvas");
