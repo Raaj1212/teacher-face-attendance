@@ -281,7 +281,6 @@
 
   <!-- In-App Full-Screen Live Camera Modal (For Mobile & Instant Green-Box Capture) -->
   <div id="fullscreen-enroll-cam" class="hidden fixed inset-0 bg-black z-[100] flex flex-col justify-between">
-    <!-- Live Video & Green Box Canvas -->
     <div id="fs-cam-stage" class="relative w-full h-full flex-grow overflow-hidden bg-black">
       <video id="fs-cam-video" autoplay muted playsinline></video>
       <canvas id="fs-cam-overlay"></canvas>
@@ -627,7 +626,7 @@
 
     // Full-screen in-app enrollment camera state
     let fsCamActive = false;
-    let fsCamTargetMode = "quick"; // "quick" or "admin"
+    let fsCamTargetMode = "quick";
     let fsCamTargetAngle = "front";
     let fsCamUseFront = false;
     let fsCamStream = null;
@@ -760,7 +759,6 @@
       document.getElementById("fs-cam-title").innerText = `Capture ${labelMap[angleKey] || angleKey}`;
       updateFsCamUiState(false, "कैमरा चालू हो रहा है...");
 
-      // Stop main kiosk camera temporarily so mobile OS allows full-screen rear/front switch cleanly
       stopCameraCompletely();
 
       fsCamModal.classList.remove("hidden");
@@ -829,16 +827,37 @@
       if (!fsCamActive || fsCamBusy || !human || !isModelLoaded || fsCamVideo.readyState < 2 || !fsCamVideo.videoWidth) return;
       fsCamBusy = true;
       try {
-        const res = await human.detect(fsCamVideo);
+        // Resize frame to 320px so mobile WebGL generates 1024-pt embedding fast without choking
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(fsCamVideo.videoWidth, fsCamVideo.videoHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(160, Math.round(fsCamVideo.videoWidth * scale));
+        c.height = Math.max(160, Math.round(fsCamVideo.videoHeight * scale));
+        const ctx = c.getContext("2d");
+        ctx.drawImage(fsCamVideo, 0, 0, c.width, c.height);
+
+        const res = await human.detect(c);
         const face = res && res.face && res.face[0];
-        if (face && face.box && face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
-          fsLatestEmbedding = Array.from(face.embedding);
-          drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, face.box, "Face Ready ✓", "#22c55e", fsCamUseFront);
-          updateFsCamUiState(true, "चेहरा लॉक है — अब Capture दबाएँ!");
-        } else if (face && face.box) {
-          fsLatestEmbedding = null;
-          drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, face.box, "Focusing...", "#facc15", fsCamUseFront);
-          updateFsCamUiState(false, "चेहरा थोड़ा और सीधा और साफ़ रखें...");
+
+        if (face && face.box) {
+          const invScale = fsCamVideo.videoWidth / c.width;
+          const scaledBox = [
+            face.box[0] * invScale,
+            face.box[1] * invScale,
+            face.box[2] * invScale,
+            face.box[3] * invScale
+          ];
+
+          if (face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
+            fsLatestEmbedding = Array.from(face.embedding);
+            drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, scaledBox, "Face Ready ✓", "#22c55e", fsCamUseFront);
+            updateFsCamUiState(true, "चेहरा लॉक है — अब Capture दबाएँ!");
+          } else {
+            fsLatestEmbedding = null;
+            const embLen = face.embedding ? face.embedding.length : 0;
+            drawBoxOnCanvas(fsCamOverlay, fsCamCtx, fsCamStage, fsCamVideo, scaledBox, `Focusing (${embLen})...`, "#facc15", fsCamUseFront);
+            updateFsCamUiState(false, "चेहरा थोड़ा और सीधा और साफ़ रखें...");
+          }
         } else {
           fsLatestEmbedding = null;
           fsCamCtx.clearRect(0, 0, fsCamOverlay.width, fsCamOverlay.height);
@@ -893,7 +912,6 @@
       try { fsCamVideo.pause(); fsCamVideo.srcObject = null; } catch (e) {}
       fsCamCtx.clearRect(0, 0, fsCamOverlay.width, fsCamOverlay.height);
       fsCamModal.classList.add("hidden");
-      // Restart main kiosk camera smoothly
       startCamera();
     }
 
@@ -1123,7 +1141,7 @@
         origH = source.naturalHeight || source.height;
       }
 
-      const maxDim = 640;
+      const maxDim = isMobileDevice() ? 320 : 640;
       const scale = Math.min(1, maxDim / Math.max(origW, origH));
       const baseW = Math.max(160, Math.round(origW * scale));
       const baseH = Math.max(160, Math.round(origH * scale));
@@ -1175,7 +1193,7 @@
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
         throw new Error("Camera is not ready yet. Please wait 2 seconds.");
       }
-      const maxDim = 640;
+      const maxDim = isMobileDevice() ? 320 : 640;
       const scale = Math.min(1, maxDim / Math.max(sourceVideo.videoWidth, sourceVideo.videoHeight));
       const c = document.createElement("canvas");
       c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
@@ -2306,6 +2324,7 @@
         Date.now() < globalScanPauseUntil ||
         video.readyState < 2 ||
         video.paused ||
+        !video.videoWidth ||
         !document.getElementById("admin-modal").classList.contains("hidden") ||
         !document.getElementById("temp-pin-modal").classList.contains("hidden") ||
         !document.getElementById("teacher-enroll-modal").classList.contains("hidden")
@@ -2315,7 +2334,23 @@
 
       isScanBusy = true;
       try {
-        const res = await human.detect(video);
+        let res = null;
+        let invScale = 1;
+
+        if (isMobileDevice()) {
+          // Lightweight 320px canvas on mobile so WebGL never chokes
+          const maxDim = 320;
+          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+          const c = document.createElement("canvas");
+          c.width = Math.max(160, Math.round(video.videoWidth * scale));
+          c.height = Math.max(160, Math.round(video.videoHeight * scale));
+          c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+          invScale = video.videoWidth / c.width;
+          res = await human.detect(c);
+        } else {
+          res = await human.detect(video);
+        }
+
         const face = res && res.face && res.face[0];
 
         if (!face || !face.box) {
@@ -2325,14 +2360,21 @@
           return;
         }
 
+        const scaledBox = [
+          face.box[0] * invScale,
+          face.box[1] * invScale,
+          face.box[2] * invScale,
+          face.box[3] * invScale
+        ];
+
         if (preparedTeachers.length === 0) {
-          drawLiveFocusBox(face.box, "Enroll Face First (123)", "#f59e0b");
+          drawLiveFocusBox(scaledBox, "Enroll Face First (123)", "#f59e0b");
           updateLiveScanVisual("No Human AI faces enrolled yet", true);
           return;
         }
 
         if (!face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
-          drawLiveFocusBox(face.box, "Focusing...", "#38bdf8");
+          drawLiveFocusBox(scaledBox, "Focusing...", "#38bdf8");
           return;
         }
 
@@ -2372,16 +2414,16 @@
           if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
             const confirmedTeacher = topMatch.teacher;
             resetCandidateStreak();
-            drawLiveFocusBox(face.box, `✓ ${confirmedTeacher.name}`, "#22c55e");
+            drawLiveFocusBox(scaledBox, `✓ ${confirmedTeacher.name}`, "#22c55e");
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(face.box, `Checking ${topMatch.teacher.name}...`, "#facc15");
+            drawLiveFocusBox(scaledBox, `Checking ${topMatch.teacher.name}...`, "#facc15");
             updateLiveScanVisual(`Verifying ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
           resetCandidateStreak();
-          drawLiveFocusBox(face.box, "Unrecognized", "#ef4444");
+          drawLiveFocusBox(scaledBox, "Unrecognized", "#ef4444");
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
