@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Brahmadev Public School - Smart Face Attendance Kiosk (Human.js)</title>
+  <title>Brahmadev Public School - Smart Face Attendance Kiosk</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script id="human-script" src="https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
   <style>
     body {
       background: #0b1120;
@@ -161,7 +161,7 @@
   <!-- Scanner Area -->
   <main class="flex flex-col items-center justify-center relative w-full max-w-sm flex-grow my-2">
     <div id="loading-box" class="text-sky-300 font-medium text-xs mb-2 text-center">
-      Human AI Models Loading...
+      Face AI Models Loading...
     </div>
 
     <div id="cam-frame" class="cam-frame relative w-[250px] h-[210px] bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500 transition-transform duration-150">
@@ -381,7 +381,7 @@
           <h3 class="text-sm font-semibold text-fuchsia-300">Mobile Uploaded Photos Pending</h3>
           <span id="admin-pending-count-badge" class="text-xs font-bold bg-fuchsia-700 text-white px-2 py-0.5 rounded-full">0</span>
         </div>
-        <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो को इस कंप्यूटर पर 1024-पॉइंट AI में प्रोसेस करके सेव करें।</p>
+        <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो को इस कंप्यूटर पर प्रोसेस करके सेव करें।</p>
         <button type="button" onclick="processPendingMobilePhotos()" class="w-full bg-fuchsia-600 hover:bg-fuchsia-500 text-white py-2 rounded-lg text-xs font-bold">
           ⚡ Process All Mobile Photos Now
         </button>
@@ -534,11 +534,12 @@
   </div>
 
   <footer class="w-full text-center pb-1 text-[11px] text-slate-500 border-t border-slate-800 pt-2">
-    Brahmadev Public School • Human.js Strict 1024-Point AI Face Kiosk
+    Brahmadev Public School • Fast 128-Point Face-API Kiosk
   </footer>
 
   <script>
     const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbz6IDR9B7G_ZOkfpqtU8mMVRpp88uy_N-KoIu07IB3dYUH2NfBJmrmGVeiegls6WwTP/exec";
+    const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/";
     const MASTER_ADMIN_PIN = "admin@2007";
     const TEACHER_ENROLL_PIN = "123";
     const DEFAULT_CAMPUS_METERS = 30;
@@ -546,16 +547,14 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // STRICT Anti-Mismatch Thresholds
-    const HUMAN_EMBEDDING_LENGTH = 1024;
-    const SIMILARITY_THRESHOLD = 0.72;
-    const MEAN_SIMILARITY_THRESHOLD = 0.68;
-    const MIN_SAMPLE_SIMILARITY = 0.58;
-    const MIN_MARGIN_BETWEEN_TEACHERS = 0.08;
-    const MIN_FACE_DETECTION_SCORE = 0.70;
-    const REQUIRED_CONSECUTIVE_MATCHES = 3;
+    // Stabilized face-api.js 128-point Euclidean Distance Thresholds (Lower = Stricter)
+    const DESCRIPTOR_LENGTH = 128;
+    const MAX_MATCH_DISTANCE = 0.44;
+    const MEAN_MATCH_DISTANCE = 0.42;
+    const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
+    const REQUIRED_CONSECUTIVE_MATCHES = 2;
     const AUTO_SYNC_INTERVAL_MS = 120000;
-    const SCAN_INTERVAL_MS = 450;
+    const SCAN_INTERVAL_MS = 320;
     const STATUS_RESET_AFTER_MS = 3000;
     const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
 
@@ -572,7 +571,6 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    let human = null;
     let isModelLoaded = false;
     let isModelLoading = false;
     let isProcessingPending = false;
@@ -710,8 +708,8 @@
       }
     }
 
-    // ==================== DESKTOP 1-CLICK PROCESSOR ====================
-    async function extractHumanEmbeddingFromDataUrl(dataUrl) {
+    // ==================== FACE-API 128-PT EXTRACTORS ====================
+    async function extractFaceApiDescriptorFromDataUrl(dataUrl) {
       const img = await new Promise((resolve, reject) => {
         const im = new Image();
         im.onload = () => resolve(im);
@@ -721,16 +719,9 @@
 
       const baseW = img.naturalWidth || img.width;
       const baseH = img.naturalHeight || img.height;
-      const enrollConfig = {
-        face: {
-          enabled: true,
-          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.25 },
-          mesh: { enabled: true },
-          description: { enabled: true }
-        }
-      };
-
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.35 });
       const angles = [0, 90, 270, 180];
+
       for (const angle of angles) {
         const c = document.createElement("canvas");
         const isSideways = angle === 90 || angle === 270;
@@ -743,13 +734,25 @@
         ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
         ctx.restore();
 
-        const res = await human.detect(c, enrollConfig);
-        const face = res && res.face && res.face[0];
-        if (face && face.embedding && face.embedding.length === HUMAN_EMBEDDING_LENGTH) {
-          return Array.from(face.embedding);
+        const det = await faceapi.detectSingleFace(c, opts).withFaceLandmarks().withFaceDescriptor();
+        if (det && det.descriptor && det.descriptor.length === DESCRIPTOR_LENGTH) {
+          return Array.from(det.descriptor);
         }
       }
       return null;
+    }
+
+    async function extractFaceApiDescriptorFromLiveVideo(videoEl) {
+      const sourceVideo = (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) ? videoEl : video;
+      if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
+        throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
+      }
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 });
+      const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks().withFaceDescriptor();
+      if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
+        return null;
+      }
+      return Array.from(det.descriptor);
     }
 
     async function processPendingMobilePhotos() {
@@ -757,8 +760,8 @@
         alert("कृपया यह बटन कंप्यूटर पर दबाएँ।");
         return;
       }
-      if (!isModelLoaded || !human) {
-        alert("Wait for Human AI models to finish loading on computer...");
+      if (!isModelLoaded) {
+        alert("Wait for Face AI models to finish loading on computer...");
         return;
       }
       if (isProcessingPending) return;
@@ -786,9 +789,9 @@
           const label = item.name || ("ID " + item.deviceId);
           setStatus(`⏳ Processing (${i + 1}/${items.length}): <b>${escapeHtml(label)}</b>...`, "warn", 0, true);
 
-          const eFront = await extractHumanEmbeddingFromDataUrl(item.frontImg);
-          const eLeft = await extractHumanEmbeddingFromDataUrl(item.leftImg);
-          const eRight = await extractHumanEmbeddingFromDataUrl(item.rightImg);
+          const eFront = await extractFaceApiDescriptorFromDataUrl(item.frontImg);
+          const eLeft = await extractFaceApiDescriptorFromDataUrl(item.leftImg);
+          const eRight = await extractFaceApiDescriptorFromDataUrl(item.rightImg);
 
           if (!eFront || !eLeft || !eRight) {
             failedNames.push(label);
@@ -840,7 +843,7 @@
       overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
     }
 
-    function drawLiveFocusBox(faceBox, label, colorHex) {
+    function drawLiveFocusBox(boxObj, label, colorHex) {
       if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
       const cw = camFrame.clientWidth || 250;
       const ch = camFrame.clientHeight || 210;
@@ -849,7 +852,7 @@
         overlayCanvas.height = ch;
       }
       overlayCtx.clearRect(0, 0, cw, ch);
-      if (!faceBox || faceBox.length < 4) return;
+      if (!boxObj) return;
 
       const vw = video.videoWidth;
       const vh = video.videoHeight;
@@ -859,11 +862,10 @@
       const offsetX = (cw - renderedW) / 2;
       const offsetY = (ch - renderedH) / 2;
 
-      let [bx, by, bw, bh] = faceBox;
-      let x = bx * scale + offsetX;
-      const y = by * scale + offsetY;
-      const w = bw * scale;
-      const h = bh * scale;
+      let x = boxObj.x * scale + offsetX;
+      const y = boxObj.y * scale + offsetY;
+      const w = boxObj.width * scale;
+      const h = boxObj.height * scale;
 
       if (useFrontCamera) {
         x = cw - (x + w);
@@ -898,19 +900,13 @@
       }
     }
 
-    function cosineSimilarity(a, b) {
-      if (!a || !b || a.length !== b.length) return 0;
-      if (human && human.match && typeof human.match.similarity === "function") {
-        return human.match.similarity(a, b);
-      }
-      let dot = 0, normA = 0, normB = 0;
+    function euclideanDistance(a, b) {
+      let sum = 0;
       for (let i = 0; i < a.length; i++) {
-        dot += a[i] * b[i];
-        normA += a[i] * a[i];
-        normB += b[i] * b[i];
+        const diff = a[i] - b[i];
+        sum += diff * diff;
       }
-      const denom = Math.sqrt(normA) * Math.sqrt(normB);
-      return denom > 0 ? dot / denom : 0;
+      return Math.sqrt(sum);
     }
 
     function refreshAvailableVoices() {
@@ -982,7 +978,7 @@
         let html = '<option value="">-- Select Teacher --</option>';
         registeredTeachers.forEach(t => {
           const count = parseDescriptorsList(t.faceDescriptor).length;
-          const badge = count > 0 ? ` [${count} Human AI Sample${count > 1 ? "s" : ""}]` : " [Re-Enroll Needed]";
+          const badge = count > 0 ? ` [${count} Sample${count > 1 ? "s" : ""}]` : " [Re-Enroll Needed]";
           html += `<option value="${escapeAttr(t.deviceId)}">${escapeHtml(t.name)} (ID: ${escapeHtml(t.deviceId)})${badge}</option>`;
         });
         select.innerHTML = html;
@@ -1043,7 +1039,7 @@
 
     function isSlotReady(val) {
       if (isMobileDevice()) return typeof val === "string" && val.startsWith("data:image/");
-      return Array.isArray(val) && val.length === HUMAN_EMBEDDING_LENGTH;
+      return Array.isArray(val) && val.length === DESCRIPTOR_LENGTH;
     }
 
     function updateQuickAngleBadges() {
@@ -1080,45 +1076,18 @@
     function triggerQuickPhotoAttach(inputId) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isMobileDevice() && (!isModelLoaded || !human)) {
-        setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
+      if (!isMobileDevice() && !isModelLoaded) {
+        setQuickEnrollStatusText("Wait for Face AI models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
       if (inp) { inp.value = ""; inp.click(); }
     }
 
-    // Desktop file upload face extraction
-    async function extractHumanEmbeddingFromFile(file) {
-      const dataUrl = await compressMobilePhotoToBase64(file);
-      return await extractHumanEmbeddingFromDataUrl(dataUrl);
-    }
-
-    // Desktop USB Webcam Direct Capture
-    async function extractHumanEmbeddingFromLiveVideo(videoEl) {
-      const sourceVideo = (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) ? videoEl : video;
-      if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
-        throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
-      }
-      const maxDim = 640;
-      const scale = Math.min(1, maxDim / Math.max(sourceVideo.videoWidth, sourceVideo.videoHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.max(160, Math.round(sourceVideo.videoWidth * scale));
-      c.height = Math.max(160, Math.round(sourceVideo.videoHeight * scale));
-      c.getContext("2d").drawImage(sourceVideo, 0, 0, c.width, c.height);
-
-      const res = await human.detect(c);
-      const face = res && res.face && res.face[0];
-      if (!face || !face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
-        return null;
-      }
-      return Array.from(face.embedding);
-    }
-
     async function captureQuickFromWebcam(angleKey) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded || !human) { setQuickEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setQuickEnrollStatusText("Wait for Face AI models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
@@ -1126,12 +1095,12 @@
       setQuickEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
 
       try {
-        const embedding = await extractHumanEmbeddingFromLiveVideo(quickEnrollVideo);
-        if (!embedding) {
+        const descriptor = await extractFaceApiDescriptorFromLiveVideo(quickEnrollVideo);
+        if (!descriptor) {
           setQuickEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
           return;
         }
-        quickCapturedSlots[angleKey] = embedding;
+        quickCapturedSlots[angleKey] = descriptor;
         updateQuickAngleBadges();
         setQuickEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
       } catch (err) {
@@ -1155,12 +1124,13 @@
           setQuickEnrollStatusText(`${photoLabel} ready!`, "success");
         } else {
           setQuickEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
-          const embedding = await extractHumanEmbeddingFromFile(file);
-          if (!embedding) {
+          const dataUrl = await compressMobilePhotoToBase64(file);
+          const descriptor = await extractFaceApiDescriptorFromDataUrl(dataUrl);
+          if (!descriptor) {
             setQuickEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
             return;
           }
-          quickCapturedSlots[angleKey] = embedding;
+          quickCapturedSlots[angleKey] = descriptor;
           updateQuickAngleBadges();
           setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
@@ -1687,8 +1657,8 @@
     function triggerPhotoAttach(inputId) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isMobileDevice() && (!isModelLoaded || !human)) {
-        setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral");
+      if (!isMobileDevice() && !isModelLoaded) {
+        setEnrollStatusText("Wait for Face AI models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
@@ -1698,7 +1668,7 @@
     async function captureAdminFromWebcam(angleKey) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded || !human) { setEnrollStatusText("Wait for Human AI models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setEnrollStatusText("Wait for Face AI models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
@@ -1706,12 +1676,12 @@
       setEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
 
       try {
-        const embedding = await extractHumanEmbeddingFromLiveVideo(adminEnrollVideo);
-        if (!embedding) {
+        const descriptor = await extractFaceApiDescriptorFromLiveVideo(adminEnrollVideo);
+        if (!descriptor) {
           setEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
           return;
         }
-        capturedSlots[angleKey] = embedding;
+        capturedSlots[angleKey] = descriptor;
         updateAngleBadges();
         setEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
       } catch (err) {
@@ -1735,12 +1705,13 @@
           setEnrollStatusText(`${photoLabel} ready!`, "success");
         } else {
           setEnrollStatusText(`Reading face from ${photoLabel}...`, "neutral");
-          const embedding = await extractHumanEmbeddingFromFile(file);
-          if (!embedding) {
+          const dataUrl = await compressMobilePhotoToBase64(file);
+          const descriptor = await extractFaceApiDescriptorFromDataUrl(dataUrl);
+          if (!descriptor) {
             setEnrollStatusText(`${photoLabel}: no clear face found — attach another clear photo.`, "error");
             return;
           }
-          capturedSlots[angleKey] = embedding;
+          capturedSlots[angleKey] = descriptor;
           updateAngleBadges();
           setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
@@ -2059,13 +2030,13 @@
         if (Array.isArray(parsed[0])) {
           const list = [];
           for (let i = 0; i < parsed.length; i++) {
-            if (Array.isArray(parsed[i]) && parsed[i].length === HUMAN_EMBEDDING_LENGTH) {
-              list.push(parsed[i]);
+            if (Array.isArray(parsed[i]) && parsed[i].length === DESCRIPTOR_LENGTH) {
+              list.push(new Float32Array(parsed[i]));
             }
           }
           return list;
         }
-        if (parsed.length === HUMAN_EMBEDDING_LENGTH) return [parsed];
+        if (parsed.length === DESCRIPTOR_LENGTH) return [new Float32Array(parsed)];
         return [];
       } catch (e) { return []; }
     }
@@ -2073,7 +2044,7 @@
     function computeMeanDescriptor(descriptors) {
       if (!Array.isArray(descriptors) || descriptors.length === 0) return null;
       const len = descriptors[0].length;
-      const sum = new Array(len).fill(0);
+      const sum = new Float32Array(len);
       for (let i = 0; i < descriptors.length; i++) {
         for (let k = 0; k < len; k++) sum[k] += descriptors[i][k];
       }
@@ -2236,45 +2207,6 @@
       return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
-    function ensureHumanScript() {
-      return new Promise((resolve, reject) => {
-        if (window.Human) { resolve(); return; }
-        const s = document.createElement("script");
-        s.src = "https://unpkg.com/@vladmandic/human/dist/human.js";
-        s.onload = () => window.Human ? resolve() : reject(new Error("Human library failed to initialize"));
-        s.onerror = () => reject(new Error("Failed to load Human.js from CDN"));
-        document.head.appendChild(s);
-      });
-    }
-
-    async function initHumanWithBackend(HumanCtor, backendName) {
-      const instance = new HumanCtor({
-        backend: backendName,
-        wasmPath: "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm/dist/",
-        modelBasePath: "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/",
-        cacheSensitivity: 0,
-        filter: { enabled: false },
-        face: {
-          enabled: true,
-          detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.55 },
-          mesh: { enabled: !isMobileDevice() },
-          iris: { enabled: false },
-          description: { enabled: true },
-          emotion: { enabled: false },
-          antispoof: { enabled: false },
-          liveness: { enabled: false }
-        },
-        body: { enabled: false },
-        hand: { enabled: false },
-        object: { enabled: false },
-        gesture: { enabled: false },
-        segmentation: { enabled: false }
-      });
-      await instance.load();
-      await instance.warmup();
-      return instance;
-    }
-
     async function loadModels() {
       if (isModelLoading || isModelLoaded) return;
       isModelLoading = true;
@@ -2284,30 +2216,15 @@
       fetchConfigAndTeachers(false);
 
       try {
-        loadingBox.innerText = "Loading Human AI Engine (Strict 1024-pt)...";
-        await ensureHumanScript();
-        const HumanCtor = window.Human.Human || window.Human.default || window.Human;
-
-        const preferredBackends = isMobileDevice() ? ["wasm", "cpu"] : ["webgl", "wasm", "cpu"];
-        let activeBackend = "";
-        let lastErr = null;
-
-        for (const b of preferredBackends) {
-          try {
-            loadingBox.innerText = `Loading Human AI (${b.toUpperCase()})...`;
-            human = await initHumanWithBackend(HumanCtor, b);
-            activeBackend = b;
-            break;
-          } catch (e) {
-            lastErr = e;
-            human = null;
-          }
-        }
-
-        if (!human) throw lastErr || new Error("Failed to initialize Human AI backend");
+        loadingBox.innerText = "Loading Fast Face-API Models...";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = `Human AI Ready (${activeBackend.toUpperCase()} • Strict Mode)`;
+        loadingBox.innerText = "Face-API Ready (Fast & Strict 128-pt)";
         loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
         startCamera();
       } catch (err) {
@@ -2322,7 +2239,6 @@
     async function runFastFaceScan() {
       if (
         !isModelLoaded ||
-        !human ||
         isScanBusy ||
         isProcessingPending ||
         Date.now() < globalScanPauseUntil ||
@@ -2338,110 +2254,74 @@
 
       isScanBusy = true;
       try {
-        let res = null;
-        let invScale = 1;
+        const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 });
+        const det = await faceapi.detectSingleFace(video, opts).withFaceLandmarks().withFaceDescriptor();
 
-        if (isMobileDevice()) {
-          const maxDim = 320;
-          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
-          const c = document.createElement("canvas");
-          c.width = Math.max(160, Math.round(video.videoWidth * scale));
-          c.height = Math.max(160, Math.round(video.videoHeight * scale));
-          c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
-          invScale = video.videoWidth / c.width;
-          res = await human.detect(c);
-        } else {
-          res = await human.detect(video);
-        }
-
-        const face = res && res.face && res.face[0];
-
-        if (!face || !face.box) {
+        if (!det || !det.detection || !det.detection.box) {
           resetCandidateStreak();
           clearOverlayBox();
           updateLiveScanVisual("Scanning — No face", true);
           return;
         }
 
-        const scaledBox = [
-          face.box[0] * invScale,
-          face.box[1] * invScale,
-          face.box[2] * invScale,
-          face.box[3] * invScale
-        ];
-
-        const detScore = typeof face.score === "number" ? face.score : (face.boxScore || 1);
-        if (detScore < MIN_FACE_DETECTION_SCORE) {
-          resetCandidateStreak();
-          drawLiveFocusBox(scaledBox, "Come Closer...", "#38bdf8");
-          return;
-        }
+        const box = det.detection.box;
 
         if (preparedTeachers.length === 0) {
-          drawLiveFocusBox(scaledBox, "Enroll Face First (123)", "#f59e0b");
-          updateLiveScanVisual("No Human AI faces enrolled yet", true);
+          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b");
+          updateLiveScanVisual("No 128-pt faces enrolled yet", true);
           return;
         }
 
-        if (!face.embedding || face.embedding.length !== HUMAN_EMBEDDING_LENGTH) {
-          drawLiveFocusBox(scaledBox, "Focusing...", "#38bdf8");
-          return;
-        }
-
+        const liveDesc = det.descriptor;
         const allScores = [];
+
         for (let i = 0; i < preparedTeachers.length; i++) {
           const t = preparedTeachers[i];
-          let maxSim = 0;
-          let minSim = 1;
+          let minDist = 10;
           for (let j = 0; j < t.descriptors.length; j++) {
-            const sim = cosineSimilarity(face.embedding, t.descriptors[j]);
-            if (sim > maxSim) maxSim = sim;
-            if (sim < minSim) minSim = sim;
+            const d = euclideanDistance(liveDesc, t.descriptors[j]);
+            if (d < minDist) minDist = d;
           }
-          const meanSim = t.meanDescriptor
-            ? cosineSimilarity(face.embedding, t.meanDescriptor)
-            : maxSim;
-
-          const combinedScore = (maxSim * 0.50) + (meanSim * 0.50);
-          allScores.push({ teacher: t, maxSim, minSim, meanSim, score: combinedScore });
+          const meanDist = t.meanDescriptor ? euclideanDistance(liveDesc, t.meanDescriptor) : minDist;
+          const combinedDist = (minDist * 0.55) + (meanDist * 0.45);
+          allScores.push({ teacher: t, minDist, meanDist, score: combinedDist });
         }
 
-        allScores.sort((a, b) => b.score - a.score);
+        allScores.sort((a, b) => a.score - b.score);
 
-        const topMatch = allScores[0] || null;
-        const runnerUpMatch = allScores[1] || null;
+        const best = allScores[0] || null;
+        const runnerUp = allScores[1] || null;
 
-        const passesThresholds =
-          topMatch &&
-          topMatch.maxSim >= SIMILARITY_THRESHOLD &&
-          topMatch.meanSim >= MEAN_SIMILARITY_THRESHOLD &&
-          topMatch.minSim >= MIN_SAMPLE_SIMILARITY;
+        const passesThreshold =
+          best &&
+          best.minDist <= MAX_MATCH_DISTANCE &&
+          best.meanDist <= MEAN_MATCH_DISTANCE;
 
         const hasSafeMargin =
-          !runnerUpMatch || (topMatch.score - runnerUpMatch.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+          !runnerUp || (runnerUp.score - best.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
 
-        if (passesThresholds && hasSafeMargin) {
+        if (passesThreshold && hasSafeMargin) {
           const nowTs = Date.now();
-          if (candidateStreak.deviceId === topMatch.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1800) {
+          if (candidateStreak.deviceId === best.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1500) {
             candidateStreak.count += 1;
           } else {
-            candidateStreak = { deviceId: topMatch.teacher.deviceId, count: 1, lastSeenAt: nowTs };
+            candidateStreak = { deviceId: best.teacher.deviceId, count: 1, lastSeenAt: nowTs };
           }
           candidateStreak.lastSeenAt = nowTs;
 
           if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
-            const confirmedTeacher = topMatch.teacher;
+            const confirmedTeacher = best.teacher;
             resetCandidateStreak();
-            drawLiveFocusBox(scaledBox, `✓ ${confirmedTeacher.name}`, "#22c55e");
+            drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e");
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(scaledBox, `Verifying ${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES}...`, "#facc15");
-            updateLiveScanVisual(`Verifying ${topMatch.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
+            drawLiveFocusBox(box, `Checking ${best.teacher.name}...`, "#facc15");
+            updateLiveScanVisual(`Verifying ${best.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
           resetCandidateStreak();
-          drawLiveFocusBox(scaledBox, "Unrecognized", "#ef4444");
+          drawLiveFocusBox(box, "Unrecognized", "#ef4444");
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
@@ -2527,7 +2407,7 @@
         body: JSON.stringify({
           userId: teacher.deviceId,
           teacherName: teacher.name,
-          punchMode: "Human AI",
+          punchMode: "Face",
           clientMode: getClientMode(),
           deviceToken: getDeviceToken(),
           isTempUniversal: isTempUniversalActive(),
