@@ -204,7 +204,7 @@
   <!-- Main Biometric Scanner Area -->
   <main class="flex flex-col items-center justify-center relative w-full max-w-md flex-grow my-3">
     <div id="loading-box" class="bg-slate-900/90 border border-sky-500/30 text-sky-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow">
-      SSD MobileNet v1 Models Loading...
+      Hybrid Face AI Models Loading...
     </div>
 
     <!-- Camera Frame with Biometric Corner Guides & GPU Laser Sweep -->
@@ -222,7 +222,7 @@
       <!-- Top Lens Guide & Live Scan Pulse Inside Frame -->
       <div class="absolute top-2 inset-x-2 z-10 pointer-events-none flex justify-center">
         <span id="live-scan-pill" class="bg-slate-950/90 text-sky-200 border border-sky-400/40 px-2.5 py-0.5 rounded-full text-[9px] font-semibold shadow">
-          ● Live Focus Scan
+          ● Hybrid Live Scan
         </span>
       </div>
 
@@ -235,7 +235,7 @@
 
     <!-- Dedicated Live Teacher Name Strip in Popup Mode -->
     <div id="popup-live-name-strip" class="hidden">
-      ● Live Focus Scan — Ready
+      ● Hybrid Live Scan — Ready
     </div>
 
     <!-- Foldable Wrap & Control Dock -->
@@ -624,7 +624,7 @@
   </div>
 
   <footer class="w-full max-w-md mx-auto text-center pb-1 text-[11px] text-slate-400 border-t border-slate-800/80 pt-2">
-    Brahmadev Public School • SSD MobileNet v1 Biometric Kiosk
+    Brahmadev Public School • Hybrid Tiny + SSD MobileNet v1 Kiosk
   </footer>
 
   <script>
@@ -637,12 +637,14 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Stabilized face-api.js (SSD MobileNet v1 + Tiny Landmark) 128-point Thresholds
+    // Hybrid Stage-1 (TinyFaceDetector) + Stage-2 (SSD MobileNet v1) Thresholds
     const DESCRIPTOR_LENGTH = 128;
     const MAX_MATCH_DISTANCE = 0.45;
     const MEAN_MATCH_DISTANCE = 0.43;
+    const INSTANT_CONFIDENT_DISTANCE = 0.40;
     const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
-    const REQUIRED_CONSECUTIVE_MATCHES = 2;
+    const STEADY_FRAMES_BEFORE_SSD = 2;
+    const STEADY_MAX_SHIFT_PX = 14;
     const MAX_STORED_SAMPLES_PER_TEACHER = 5;
     const AUTO_SYNC_INTERVAL_MS = 120000;
     const STATUS_RESET_AFTER_MS = 3000;
@@ -661,9 +663,13 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    // Reusable 416px offscreen canvas for fast, non-freezing inference
-    const scanCanvas = document.createElement("canvas");
-    const scanCtx = scanCanvas.getContext("2d", { alpha: false });
+    // Stage 1 ultra-light scout canvas (224px -> ~12ms inference, zero video stutter)
+    const scoutCanvas = document.createElement("canvas");
+    const scoutCtx = scoutCanvas.getContext("2d", { alpha: false });
+
+    // Stage 2 high-accuracy SSD canvas (416px -> runs ONLY when face holds still)
+    const ssdCanvas = document.createElement("canvas");
+    const ssdCtx = ssdCanvas.getContext("2d", { alpha: false });
 
     let isModelLoaded = false;
     let isModelLoading = false;
@@ -688,7 +694,10 @@
     let syncedTempPinExpires = 0;
     let availableVoices = [];
     let lastSpokenPunchKey = "";
-    let candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+
+    // Hybrid steadiness & SSD verification trackers
+    let steadyTracker = { cx: 0, cy: 0, width: 0, count: 0, lastSeenAt: 0, nextSsdAt: 0 };
+    let ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
 
     let capturedSlots = { front: null, left: null, right: null };
     let quickCapturedSlots = { front: null, left: null, right: null };
@@ -736,10 +745,10 @@
       document.querySelectorAll(".mobile-upload-btn").forEach(btn => {
         if (mobile) {
           btn.innerText = "📷 Mobile Camera";
-          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded-lg text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded text-[10px] font-semibold";
         } else {
           btn.innerText = "📁 Upload";
-          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold";
         }
       });
 
@@ -838,7 +847,7 @@
         return;
       }
       if (!isModelLoaded) {
-        setStatusFn("Wait for SSD MobileNet models to finish loading...", "neutral");
+        setStatusFn("Wait for Hybrid AI models to finish loading...", "neutral");
         return;
       }
 
@@ -997,7 +1006,7 @@
         return;
       }
       if (!isModelLoaded) {
-        alert("Wait for SSD MobileNet models to finish loading on computer...");
+        alert("Wait for Hybrid AI models to finish loading on computer...");
         return;
       }
       if (isProcessingPending) return;
@@ -1070,8 +1079,9 @@
     }
     // =========================================================================
 
-    function resetCandidateStreak() {
-      candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+    function resetHybridTrackers() {
+      steadyTracker = { cx: 0, cy: 0, width: 0, count: 0, lastSeenAt: 0, nextSsdAt: 0 };
+      ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
     }
 
     function clearOverlayBox() {
@@ -1315,7 +1325,7 @@
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       if (!isMobileDevice() && !isModelLoaded) {
-        setQuickEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral");
+        setQuickEnrollStatusText("Wait for Hybrid AI models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
@@ -1325,7 +1335,7 @@
     async function captureQuickFromWebcam(angleKey) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded) { setQuickEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setQuickEnrollStatusText("Wait for Hybrid AI models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
@@ -1585,7 +1595,7 @@
 
     function setPopupNameStrip(html, tone) {
       if (!popupNameStrip) return;
-      popupNameStrip.innerHTML = html || "● Live Focus Scan — Ready";
+      popupNameStrip.innerHTML = html || "● Hybrid Live Scan — Ready";
       popupNameStrip.className = tone === "success"
         ? "hidden block bg-emerald-950/95 border-emerald-400 text-emerald-200"
         : tone === "error"
@@ -1898,7 +1908,7 @@
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       if (!isMobileDevice() && !isModelLoaded) {
-        setEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral");
+        setEnrollStatusText("Wait for Hybrid AI models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
@@ -1908,7 +1918,7 @@
     async function captureAdminFromWebcam(angleKey) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded) { setEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setEnrollStatusText("Wait for Hybrid AI models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
@@ -2159,13 +2169,13 @@
             : "mt-3 px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700/80 text-center w-full text-sky-300";
 
       if (showInFrame) { setFrameOverlay(html, tone, true); setPopupNameStrip(html, tone); }
-      else { setFrameOverlay("", tone, false); setPopupNameStrip("● Live Focus Scan — Ready", "neutral"); }
+      else { setFrameOverlay("", tone, false); setPopupNameStrip("● Hybrid Live Scan — Ready", "neutral"); }
 
       if (autoResetMs && autoResetMs > 0) {
         statusResetTimer = setTimeout(() => {
           setFrameOverlay("", "neutral", false);
-          setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
-          setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
+          setPopupNameStrip("● Hybrid Live Scan — Ready", "neutral");
+          setStatus("Hybrid Live Scan — face the camera.", "neutral", 0, false);
         }, autoResetMs);
       }
     }
@@ -2177,7 +2187,7 @@
       lastPunchTime = {};
       isPunchInFlight = {};
       lastSpokenPunchKey = "";
-      resetCandidateStreak();
+      resetHybridTrackers();
       clearOverlayBox();
       localStorage.removeItem("bps_last_punch_map");
       setFrameOverlay("", "neutral", false);
@@ -2249,8 +2259,8 @@
             attachStreamToPreview(adminEnrollVideo);
           }
         }
-        setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
-        scheduleNextFaceScan(450);
+        setStatus("Hybrid Live Scan — face the camera.", "neutral", 0, false);
+        scheduleNextHybridScan(300);
       })
       .catch(err => {
         if ((err.name === "NotReadableError" || err.name === "TrackStartError") && retryCount < 3) {
@@ -2352,7 +2362,7 @@
           }
           updateModeLabels();
           populateTeacherDropdowns();
-          if (showSyncToast) setStatus("Sheet synced! Live Focus Scan active.", "success", 1800, false);
+          if (showSyncToast) setStatus("Sheet synced! Hybrid Live Scan active.", "success", 1800, false);
         }
       } catch (e) {
       } finally {
@@ -2456,15 +2466,16 @@
       fetchConfigAndTeachers(false);
 
       try {
-        loadingBox.innerText = "Loading Fast SSD + Tiny Landmark Models...";
+        loadingBox.innerText = "Loading Hybrid AI (Tiny + SSD MobileNet v1)...";
         await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
           faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = "● SSD MobileNet v1 Ready (Ultra-Smooth)";
+        loadingBox.innerText = "● Hybrid AI Ready (Zero-Freeze Mode)";
         loadingBox.className = "bg-emerald-950/90 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } catch (err) {
@@ -2476,18 +2487,18 @@
       }
     }
 
-    function scheduleNextFaceScan(delayMs) {
+    function scheduleNextHybridScan(delayMs) {
       if (scanLoopTimer) clearTimeout(scanLoopTimer);
-      scanLoopTimer = setTimeout(() => runFastFaceScan(), delayMs);
+      scanLoopTimer = setTimeout(() => runHybridFaceScan(), delayMs);
     }
 
     function yieldToPaint() {
       return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     }
 
-    async function runFastFaceScan() {
-      const idleDelay = isMobileDevice() ? 900 : 750;
-      const activeDelay = isMobileDevice() ? 650 : 550;
+    async function runHybridFaceScan() {
+      // Stage-1 Scout runs every ~220ms (PC) / ~320ms (Mobile) taking only ~12ms -> buttery smooth 30 FPS video!
+      const scoutDelay = isMobileDevice() ? 320 : 220;
 
       if (
         !isModelLoaded ||
@@ -2501,44 +2512,90 @@
         !document.getElementById("temp-pin-modal").classList.contains("hidden") ||
         !document.getElementById("teacher-enroll-modal").classList.contains("hidden")
       ) {
-        scheduleNextFaceScan(idleDelay);
+        scheduleNextHybridScan(scoutDelay);
         return;
       }
 
       isScanBusy = true;
-      let nextDelay = idleDelay;
 
       try {
-        // Grab crisp 416px frame onto reusable canvas so live <video> thread is never blocked
-        const targetW = 416;
+        // ================= STAGE 1: ULTRA-LIGHT TINY FACE SCOUT (224px) =================
+        const scoutW = 224;
         const ratio = video.videoHeight / video.videoWidth;
-        const targetH = Math.max(234, Math.round(targetW * ratio));
-        if (scanCanvas.width !== targetW || scanCanvas.height !== targetH) {
-          scanCanvas.width = targetW;
-          scanCanvas.height = targetH;
+        const scoutH = Math.max(126, Math.round(scoutW * ratio));
+        if (scoutCanvas.width !== scoutW || scoutCanvas.height !== scoutH) {
+          scoutCanvas.width = scoutW;
+          scoutCanvas.height = scoutH;
         }
-        scanCtx.drawImage(video, 0, 0, targetW, targetH);
+        scoutCtx.drawImage(video, 0, 0, scoutW, scoutH);
 
-        // Let browser paint a video frame right before running WebGL inference
-        await yieldToPaint();
+        const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
+        const tinyDet = await faceapi.detectSingleFace(scoutCanvas, tinyOpts);
 
-        // Single pass with Tiny Landmark (3x faster than standard landmark net, zero stutter)
-        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
-        const fullDet = await faceapi.detectSingleFace(scanCanvas, opts).withFaceLandmarks(true).withFaceDescriptor();
-
-        if (!fullDet || !fullDet.detection || !fullDet.detection.box) {
-          resetCandidateStreak();
+        if (!tinyDet || !tinyDet.box) {
+          resetHybridTrackers();
           clearOverlayBox();
           updateLiveScanVisual("Scanning — No face", true);
           return;
         }
 
-        nextDelay = activeDelay;
-        const box = fullDet.detection.box;
-
+        const tBox = tinyDet.box;
         if (preparedTeachers.length === 0) {
-          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b", targetW, targetH);
+          drawLiveFocusBox(tBox, "Enroll Face First (123)", "#f59e0b", scoutW, scoutH);
           updateLiveScanVisual("No 128-pt faces enrolled yet", true);
+          return;
+        }
+
+        // Check if face is steady (waving hands / fast movement resets steadyCount so heavy SSD never freezes video)
+        const nowTs = Date.now();
+        const cx = tBox.x + (tBox.width / 2);
+        const cy = tBox.y + (tBox.height / 2);
+        const withinWindow = (nowTs - steadyTracker.lastSeenAt) <= 1000;
+        const shiftPx = Math.hypot(cx - steadyTracker.cx, cy - steadyTracker.cy);
+        const sizeDelta = Math.abs(tBox.width - steadyTracker.width);
+
+        if (withinWindow && shiftPx <= STEADY_MAX_SHIFT_PX && sizeDelta <= STEADY_MAX_SHIFT_PX) {
+          steadyTracker.count += 1;
+        } else {
+          steadyTracker.count = 1;
+          ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+        }
+        steadyTracker.cx = cx;
+        steadyTracker.cy = cy;
+        steadyTracker.width = tBox.width;
+        steadyTracker.lastSeenAt = nowTs;
+
+        // If moving / waving hand OR waiting for SSD cooldown -> stay in ultra-fast Tiny mode (0% stutter)
+        if (steadyTracker.count < STEADY_FRAMES_BEFORE_SSD) {
+          drawLiveFocusBox(tBox, "Hold Still...", "#38bdf8", scoutW, scoutH);
+          updateLiveScanVisual("Face detected — Hold still...", true);
+          return;
+        }
+
+        if (nowTs < steadyTracker.nextSsdAt) {
+          drawLiveFocusBox(tBox, "Unrecognized", "#ef4444", scoutW, scoutH);
+          return;
+        }
+
+        // ================= STAGE 2: HIGH-ACCURACY SSD MOBILENET V1 (416px) =================
+        // Runs ONLY once the person pauses steadily in front of the camera
+        const ssdW = 416;
+        const ssdH = Math.max(234, Math.round(ssdW * ratio));
+        if (ssdCanvas.width !== ssdW || ssdCanvas.height !== ssdH) {
+          ssdCanvas.width = ssdW;
+          ssdCanvas.height = ssdH;
+        }
+        ssdCtx.drawImage(video, 0, 0, ssdW, ssdH);
+
+        // Yield 1 paint frame so live video stays uninterrupted right before SSD inference
+        await yieldToPaint();
+
+        const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
+        const fullDet = await faceapi.detectSingleFace(ssdCanvas, ssdOpts).withFaceLandmarks(true).withFaceDescriptor();
+
+        if (!fullDet || !fullDet.descriptor) {
+          steadyTracker.nextSsdAt = Date.now() + 600;
+          drawLiveFocusBox(tBox, "Adjust Angle...", "#38bdf8", scoutW, scoutH);
           return;
         }
 
@@ -2571,34 +2628,39 @@
           !runnerUp || (runnerUp.score - best.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
 
         if (passesThreshold && hasSafeMargin) {
-          const nowTs = Date.now();
-          if (candidateStreak.deviceId === best.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 2200) {
-            candidateStreak.count += 1;
+          const checkTs = Date.now();
+          if (ssdConfirmStreak.deviceId === best.teacher.deviceId && (checkTs - ssdConfirmStreak.lastSeenAt) <= 2200) {
+            ssdConfirmStreak.count += 1;
           } else {
-            candidateStreak = { deviceId: best.teacher.deviceId, count: 1, lastSeenAt: nowTs };
+            ssdConfirmStreak = { deviceId: best.teacher.deviceId, count: 1, lastSeenAt: checkTs };
           }
-          candidateStreak.lastSeenAt = nowTs;
+          ssdConfirmStreak.lastSeenAt = checkTs;
 
-          if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
+          // Strong match punches immediately on 1st steady SSD pass; borderline match confirms with 1 extra pass
+          const neededSsdPasses = best.minDist <= INSTANT_CONFIDENT_DISTANCE ? 1 : 2;
+
+          if (ssdConfirmStreak.count >= neededSsdPasses) {
             const confirmedTeacher = best.teacher;
-            resetCandidateStreak();
-            drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e", targetW, targetH);
+            resetHybridTrackers();
+            drawLiveFocusBox(fullDet.detection.box, `✓ ${confirmedTeacher.name}`, "#22c55e", ssdW, ssdH);
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(box, `Checking ${best.teacher.name}...`, "#facc15", targetW, targetH);
-            updateLiveScanVisual(`Verifying ${best.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
+            drawLiveFocusBox(fullDet.detection.box, `Verifying ${best.teacher.name}...`, "#facc15", ssdW, ssdH);
+            updateLiveScanVisual(`Verifying ${best.teacher.name}...`, true);
           }
         } else {
-          resetCandidateStreak();
-          drawLiveFocusBox(box, "Unrecognized", "#ef4444", targetW, targetH);
+          ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+          // Cooldown 1.1s before next SSD pass so unknown face standing still never lags video
+          steadyTracker.nextSsdAt = Date.now() + 1100;
+          drawLiveFocusBox(fullDet.detection.box, "Unrecognized", "#ef4444", ssdW, ssdH);
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
       } catch (e) {
       } finally {
         isScanBusy = false;
-        scheduleNextFaceScan(nextDelay);
+        scheduleNextHybridScan(scoutDelay);
       }
     }
 
@@ -2724,7 +2786,7 @@
     window.addEventListener("online", () => { if (isModelLoaded && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false); });
 
     const canStartKioskHere = fitSlimWindowIfPopup();
-    setPopupNameStrip("● Live Focus Scan — Ready", "neutral");
+    setPopupNameStrip("● Hybrid Live Scan — Ready", "neutral");
     getDeviceToken();
     updateCountdownClock();
     applyEnrollmentDeviceUI();
