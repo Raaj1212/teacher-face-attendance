@@ -29,6 +29,7 @@
       object-fit: cover;
       object-position: center center;
       will-change: transform;
+      backface-visibility: hidden;
     }
     canvas#overlay {
       position: absolute;
@@ -636,10 +637,10 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Stabilized face-api.js (SSD MobileNet v1) 128-point Euclidean Distance Thresholds
+    // Stabilized face-api.js (SSD MobileNet v1 + Tiny Landmark) 128-point Thresholds
     const DESCRIPTOR_LENGTH = 128;
-    const MAX_MATCH_DISTANCE = 0.44;
-    const MEAN_MATCH_DISTANCE = 0.42;
+    const MAX_MATCH_DISTANCE = 0.45;
+    const MEAN_MATCH_DISTANCE = 0.43;
     const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
     const REQUIRED_CONSECUTIVE_MATCHES = 2;
     const MAX_STORED_SAMPLES_PER_TEACHER = 5;
@@ -659,6 +660,10 @@
     const liveScanPill = document.getElementById("live-scan-pill");
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
+
+    // Reusable 416px offscreen canvas for fast, non-freezing inference
+    const scanCanvas = document.createElement("canvas");
+    const scanCtx = scanCanvas.getContext("2d", { alpha: false });
 
     let isModelLoaded = false;
     let isModelLoading = false;
@@ -939,7 +944,7 @@
       }
     }
 
-    // ==================== SSD MOBILENET V1 128-PT EXTRACTORS ====================
+    // ==================== SSD MOBILENET V1 + TINY LANDMARK EXTRACTORS ====================
     async function extractFaceApiDescriptorFromDataUrl(dataUrl) {
       const img = await new Promise((resolve, reject) => {
         const im = new Image();
@@ -965,7 +970,7 @@
         ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
         ctx.restore();
 
-        const det = await faceapi.detectSingleFace(c, opts).withFaceLandmarks().withFaceDescriptor();
+        const det = await faceapi.detectSingleFace(c, opts).withFaceLandmarks(true).withFaceDescriptor();
         if (det && det.descriptor && det.descriptor.length === DESCRIPTOR_LENGTH) {
           return Array.from(det.descriptor);
         }
@@ -978,8 +983,8 @@
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
         throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
       }
-      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.40 });
-      const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks().withFaceDescriptor();
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
+      const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks(true).withFaceDescriptor();
       if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
         return null;
       }
@@ -1063,7 +1068,7 @@
         updatePendingMobileUi();
       }
     }
-    // ===================================================================
+    // =========================================================================
 
     function resetCandidateStreak() {
       candidateStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
@@ -1074,7 +1079,7 @@
       overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
     }
 
-    function drawLiveFocusBox(boxObj, label, colorHex) {
+    function drawLiveFocusBox(boxObj, label, colorHex, srcW, srcH) {
       if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
       const cw = camFrame.clientWidth || 265;
       const ch = camFrame.clientHeight || 235;
@@ -1085,8 +1090,8 @@
       overlayCtx.clearRect(0, 0, cw, ch);
       if (!boxObj) return;
 
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
+      const vw = srcW || video.videoWidth;
+      const vh = srcH || video.videoHeight;
       const scale = Math.max(cw / vw, ch / vh);
       const renderedW = vw * scale;
       const renderedH = vh * scale;
@@ -2245,7 +2250,7 @@
           }
         }
         setStatus("Live Focus Scan — face the camera.", "neutral", 0, false);
-        scheduleNextFaceScan(350);
+        scheduleNextFaceScan(450);
       })
       .catch(err => {
         if ((err.name === "NotReadableError" || err.name === "TrackStartError") && retryCount < 3) {
@@ -2451,15 +2456,15 @@
       fetchConfigAndTeachers(false);
 
       try {
-        loadingBox.innerText = "Loading SSD MobileNet v1 Models...";
+        loadingBox.innerText = "Loading Fast SSD + Tiny Landmark Models...";
         await Promise.all([
           faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = "● SSD MobileNet v1 Ready (128-pt)";
+        loadingBox.innerText = "● SSD MobileNet v1 Ready (Ultra-Smooth)";
         loadingBox.className = "bg-emerald-950/90 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } catch (err) {
@@ -2476,9 +2481,13 @@
       scanLoopTimer = setTimeout(() => runFastFaceScan(), delayMs);
     }
 
+    function yieldToPaint() {
+      return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+
     async function runFastFaceScan() {
-      const idleDelay = isMobileDevice() ? 700 : 480;
-      const activeDelay = isMobileDevice() ? 420 : 300;
+      const idleDelay = isMobileDevice() ? 900 : 750;
+      const activeDelay = isMobileDevice() ? 650 : 550;
 
       if (
         !isModelLoaded ||
@@ -2500,9 +2509,22 @@
       let nextDelay = idleDelay;
 
       try {
-        // Single WebGL forward pass directly on 640x480 video (no blurry 320px CPU downscale, no double SSD run)
-        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.40 });
-        const fullDet = await faceapi.detectSingleFace(video, opts).withFaceLandmarks().withFaceDescriptor();
+        // Grab crisp 416px frame onto reusable canvas so live <video> thread is never blocked
+        const targetW = 416;
+        const ratio = video.videoHeight / video.videoWidth;
+        const targetH = Math.max(234, Math.round(targetW * ratio));
+        if (scanCanvas.width !== targetW || scanCanvas.height !== targetH) {
+          scanCanvas.width = targetW;
+          scanCanvas.height = targetH;
+        }
+        scanCtx.drawImage(video, 0, 0, targetW, targetH);
+
+        // Let browser paint a video frame right before running WebGL inference
+        await yieldToPaint();
+
+        // Single pass with Tiny Landmark (3x faster than standard landmark net, zero stutter)
+        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
+        const fullDet = await faceapi.detectSingleFace(scanCanvas, opts).withFaceLandmarks(true).withFaceDescriptor();
 
         if (!fullDet || !fullDet.detection || !fullDet.detection.box) {
           resetCandidateStreak();
@@ -2515,7 +2537,7 @@
         const box = fullDet.detection.box;
 
         if (preparedTeachers.length === 0) {
-          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b");
+          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b", targetW, targetH);
           updateLiveScanVisual("No 128-pt faces enrolled yet", true);
           return;
         }
@@ -2550,7 +2572,7 @@
 
         if (passesThreshold && hasSafeMargin) {
           const nowTs = Date.now();
-          if (candidateStreak.deviceId === best.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 1800) {
+          if (candidateStreak.deviceId === best.teacher.deviceId && (nowTs - candidateStreak.lastSeenAt) <= 2200) {
             candidateStreak.count += 1;
           } else {
             candidateStreak = { deviceId: best.teacher.deviceId, count: 1, lastSeenAt: nowTs };
@@ -2560,16 +2582,16 @@
           if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
             const confirmedTeacher = best.teacher;
             resetCandidateStreak();
-            drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e");
+            drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e", targetW, targetH);
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(box, `Checking ${best.teacher.name}...`, "#facc15");
+            drawLiveFocusBox(box, `Checking ${best.teacher.name}...`, "#facc15", targetW, targetH);
             updateLiveScanVisual(`Verifying ${best.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
           resetCandidateStreak();
-          drawLiveFocusBox(box, "Unrecognized", "#ef4444");
+          drawLiveFocusBox(box, "Unrecognized", "#ef4444", targetW, targetH);
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
