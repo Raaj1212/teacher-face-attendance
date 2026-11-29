@@ -8,9 +8,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
   <style>
     body {
-      background: #0b1120;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 62%, #04060b 100%);
       color: #f8fafc;
-      font-family: "Segoe UI", Arial, sans-serif;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       margin: 0;
       padding: 0;
       display: flex;
@@ -40,8 +40,26 @@
       z-index: 8;
     }
 
+    /* Live Biometric Laser Sweep Animation */
+    @keyframes scanSweep {
+      0%, 100% { top: 10%; opacity: 0.25; }
+      50% { top: 86%; opacity: 0.9; }
+    }
+    .scan-beam {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #34d399, #38bdf8, transparent);
+      box-shadow: 0 0 12px #38bdf8;
+      z-index: 7;
+      pointer-events: none;
+      animation: scanSweep 2.8s ease-in-out infinite;
+    }
+
     /* Compact Popup / Slim Mode */
     body.popup-mode {
+      background: #060913 !important;
       padding: 4px !important;
       min-height: 100vh !important;
       height: 100vh !important;
@@ -51,7 +69,8 @@
     }
     body.popup-mode header,
     body.popup-mode footer,
-    body.popup-mode #loading-box {
+    body.popup-mode #loading-box,
+    body.popup-mode .scan-beam {
       display: none !important;
     }
     body.popup-mode main {
@@ -72,6 +91,7 @@
       height: 185px !important;
       margin: 0 auto !important;
       flex-shrink: 0 !important;
+      border-radius: 16px !important;
       background: #020617 !important;
     }
     body.popup-mode .cam-frame video {
@@ -118,7 +138,7 @@
       max-width: 290px;
       background: rgba(15, 23, 42, 0.97);
       border: 1px solid #334155;
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 6px;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75);
     }
@@ -134,6 +154,12 @@
     body.popup-mode.controls-open #popup-live-name-strip {
       transform: translateY(-34px);
     }
+    body.popup-mode .popup-fold-drawer .control-dock {
+      background: transparent !important;
+      border: none !important;
+      padding: 0 !important;
+      box-shadow: none !important;
+    }
     body.popup-mode .popup-fold-drawer .bar-controls,
     body.popup-mode .popup-fold-drawer .temp-pin-row,
     body.popup-mode .popup-fold-drawer #status-card {
@@ -141,36 +167,58 @@
     }
   </style>
 </head>
-<body class="p-4 flex flex-col items-center justify-between">
+<body class="p-3 sm:p-4 flex flex-col items-center justify-between">
 
-  <!-- Header -->
-  <header class="text-center w-full py-2 relative pr-10">
-    <h1 class="text-xl font-bold text-sky-400">Brahmadev Public School</h1>
-    <p id="device-mode-label" class="text-xs text-slate-400 break-words">Face Attendance Kiosk (30m GPS Active)</p>
-    <p id="temp-countdown-clock" class="hidden text-xs font-mono font-bold text-emerald-300 bg-emerald-950/70 border border-emerald-500/50 rounded-full px-3 py-0.5 inline-block mt-1">
-      ⏳ 00:00:00
-    </p>
-    <p id="policy-badge" class="text-[11px] text-amber-300 mt-0.5">Mode: Syncing...</p>
-    <button
-      onclick="openAdminModal()"
-      title="Admin Settings"
-      class="absolute top-2 right-0 bg-slate-800 hover:bg-slate-700 p-2 rounded-full border border-slate-700 text-sm"
-    >⚙️</button>
-  </header>
-
-  <!-- Scanner Area -->
-  <main class="flex flex-col items-center justify-center relative w-full max-w-sm flex-grow my-2">
-    <div id="loading-box" class="text-sky-300 font-medium text-xs mb-2 text-center">
-      Face AI Models Loading...
+  <!-- Modern Glass Header -->
+  <header class="w-full max-w-md mx-auto bg-slate-900/70 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-3 shadow-xl relative">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white font-extrabold text-sm shadow-lg shrink-0 border border-sky-300/40">
+          BPS
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">Brahmadev Public School</h1>
+          <p id="device-mode-label" class="text-[11px] text-sky-300 font-medium truncate">Face Attendance Kiosk (30m GPS Active)</p>
+        </div>
+      </div>
+      <button
+        onclick="openAdminModal()"
+        title="Admin Settings"
+        class="bg-slate-800/90 hover:bg-slate-700 active:scale-95 transition p-2.5 rounded-xl border border-slate-600/70 text-sm shadow shrink-0"
+      >⚙️</button>
     </div>
 
-    <div id="cam-frame" class="cam-frame relative w-[250px] h-[210px] bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500 transition-transform duration-150">
+    <div class="mt-2 pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2 flex-wrap">
+      <p id="policy-badge" class="text-[10px] font-semibold text-amber-300 bg-amber-950/50 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
+        Mode: Syncing...
+      </p>
+      <p id="temp-countdown-clock" class="hidden text-[10px] font-mono font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-500/50 rounded-full px-2.5 py-0.5">
+        ⏳ 00:00:00
+      </p>
+    </div>
+  </header>
+
+  <!-- Main Biometric Scanner Area -->
+  <main class="flex flex-col items-center justify-center relative w-full max-w-md flex-grow my-3">
+    <div id="loading-box" class="bg-slate-900/80 border border-sky-500/30 text-sky-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow">
+      SSD MobileNet v1 Models Loading...
+    </div>
+
+    <!-- Camera Frame with Biometric Corner Guides & Laser Sweep -->
+    <div id="cam-frame" class="cam-frame relative w-[265px] h-[235px] bg-slate-950 rounded-3xl overflow-hidden shadow-[0_0_40px_rgba(14,165,233,0.28)] border-2 border-sky-400/80 transition-transform duration-150">
       <video id="webcam" autoplay muted playsinline></video>
       <canvas id="overlay"></canvas>
+      <div class="scan-beam"></div>
+
+      <!-- Subtle Corner Viewfinder Brackets -->
+      <div class="absolute top-2.5 left-2.5 w-4 h-4 border-t-2 border-l-2 border-sky-300/70 rounded-tl-md pointer-events-none z-10"></div>
+      <div class="absolute top-2.5 right-2.5 w-4 h-4 border-t-2 border-r-2 border-sky-300/70 rounded-tr-md pointer-events-none z-10"></div>
+      <div class="absolute bottom-2.5 left-2.5 w-4 h-4 border-b-2 border-l-2 border-sky-300/70 rounded-bl-md pointer-events-none z-10"></div>
+      <div class="absolute bottom-2.5 right-2.5 w-4 h-4 border-b-2 border-r-2 border-sky-300/70 rounded-br-md pointer-events-none z-10"></div>
 
       <!-- Top Lens Guide & Live Scan Pulse Inside Frame -->
-      <div class="absolute top-1.5 inset-x-1.5 z-10 pointer-events-none flex justify-center">
-        <span id="live-scan-pill" class="bg-slate-950/80 text-sky-200 border border-sky-500/40 px-2 py-0.5 rounded-full text-[9px] font-medium">
+      <div class="absolute top-2 inset-x-2 z-10 pointer-events-none flex justify-center">
+        <span id="live-scan-pill" class="bg-slate-950/85 backdrop-blur-sm text-sky-200 border border-sky-400/40 px-2.5 py-0.5 rounded-full text-[9px] font-semibold shadow">
           ● Live Focus Scan
         </span>
       </div>
@@ -178,7 +226,7 @@
       <!-- Bottom Live Name & Status Inside Frame -->
       <div
         id="frame-overlay-status"
-        class="hidden absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-emerald-500/60 text-center text-[11px] font-bold text-emerald-300 shadow-lg"
+        class="hidden absolute bottom-2.5 inset-x-2 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-emerald-500/60 text-center text-[11px] font-bold text-emerald-300 shadow-lg"
       ></div>
     </div>
 
@@ -187,9 +235,9 @@
       ● Live Focus Scan — Ready
     </div>
 
-    <!-- Foldable Wrap -->
+    <!-- Foldable Wrap & Control Dock -->
     <div id="popup-fold-wrap" class="popup-fold-wrap w-full">
-      <div class="flex items-center gap-1 justify-center">
+      <div class="flex items-center gap-1.5 justify-center">
         <button
           id="btn-toggle-fold"
           type="button"
@@ -209,112 +257,134 @@
         </button>
       </div>
 
-      <div id="popup-fold-drawer" class="popup-fold-drawer w-full">
-        <div class="bar-controls flex items-center gap-2 mt-2.5 flex-wrap justify-center">
-          <button
-            onclick="switchCamera()"
-            class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            Front / Back Camera
-          </button>
-          <button
-            type="button"
-            onclick="openTeacherEnrollAccess()"
-            class="bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border border-cyan-500/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            📸 Enroll Face
-          </button>
-          <button
-            onclick="syncSheetNow()"
-            class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            Sync Sheet
-          </button>
-          <!-- Smart Desktop Button: Appears ONLY when Mobile Photos are pending -->
-          <button
-            id="btn-process-mobile-photos"
-            type="button"
-            onclick="processPendingMobilePhotos()"
-            class="hidden bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-fuchsia-400 px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg animate-pulse"
-          >
-            ⚡ Process Photos (0)
-          </button>
-          <button
-            onclick="refreshKiosk()"
-            class="bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-700 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            Refresh
-          </button>
-          <button
-            type="button"
-            onclick="openAdminModal()"
-            title="Admin Settings"
-            class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
-          >⚙️</button>
-        </div>
+      <div id="popup-fold-drawer" class="popup-fold-drawer w-full mt-3">
+        <div class="control-dock bg-slate-900/75 backdrop-blur-md border border-slate-700/70 rounded-2xl p-3 shadow-xl w-full">
+          <div class="bar-controls flex items-center gap-2 flex-wrap justify-center">
+            <button
+              onclick="switchCamera()"
+              class="bg-slate-800/90 hover:bg-slate-700 active:scale-95 transition text-sky-300 border border-slate-600/80 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
+            >
+              🔄 Flip Cam
+            </button>
+            <button
+              type="button"
+              onclick="openTeacherEnrollAccess()"
+              class="bg-gradient-to-r from-cyan-700 to-sky-700 hover:from-cyan-600 hover:to-sky-600 active:scale-95 transition text-white border border-cyan-400/50 px-3.5 py-1.5 rounded-xl text-xs font-bold shadow"
+            >
+              📸 Enroll Face
+            </button>
+            <button
+              onclick="syncSheetNow()"
+              class="bg-slate-800/90 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-600/80 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
+            >
+              ☁️ Sync Sheet
+            </button>
+            <!-- Smart Desktop Button: Appears ONLY when Mobile Photos are pending -->
+            <button
+              id="btn-process-mobile-photos"
+              type="button"
+              onclick="processPendingMobilePhotos()"
+              class="hidden bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 text-white border border-fuchsia-300 px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-lg animate-pulse"
+            >
+              ⚡ Process Photos (0)
+            </button>
+            <button
+              onclick="refreshKiosk()"
+              class="bg-sky-950/90 hover:bg-sky-900 active:scale-95 transition text-sky-200 border border-sky-600/70 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
+            >
+              ↻ Refresh
+            </button>
+            <button
+              type="button"
+              onclick="openAdminModal()"
+              title="Admin Settings"
+              class="bg-slate-800/90 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-600/80 px-2.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
+            >⚙️</button>
+          </div>
 
-        <!-- Temporary Universal Activation, Request PIN & Slim Pop-up Buttons -->
-        <div class="temp-pin-row mt-2 flex items-center gap-2 justify-center flex-wrap">
-          <button
-            id="btn-temp-universal"
-            onclick="openTempPinModal()"
-            class="bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            🔑 Temp Universal (4-Digit PIN)
-          </button>
-          <button
-            type="button"
-            onclick="requestNewTempPinToSheet()"
-            class="bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-600/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            Request PIN
-          </button>
-          <button
-            id="btn-open-popup"
-            type="button"
-            onclick="launchSlimPopup()"
-            title="Open Slim Pop-up Window"
-            class="bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/70 px-3 py-1.5 rounded-lg text-xs font-semibold"
-          >
-            🗗 Pop-up
-          </button>
-        </div>
+          <!-- Temporary Universal Activation, Request PIN & Slim Pop-up Buttons -->
+          <div class="temp-pin-row mt-2 pt-2 border-t border-slate-800/80 flex items-center gap-2 justify-center flex-wrap">
+            <button
+              id="btn-temp-universal"
+              onclick="openTempPinModal()"
+              class="bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+            >
+              🔑 Temp Universal (4-Digit PIN)
+            </button>
+            <button
+              type="button"
+              onclick="requestNewTempPinToSheet()"
+              class="bg-amber-950/80 hover:bg-amber-900 active:scale-95 transition text-amber-300 border border-amber-600/70 px-3 py-1.5 rounded-xl text-xs font-semibold"
+            >
+              Request PIN
+            </button>
+            <button
+              id="btn-open-popup"
+              type="button"
+              onclick="launchSlimPopup()"
+              title="Open Slim Pop-up Window"
+              class="bg-indigo-950/80 hover:bg-indigo-900 active:scale-95 transition text-indigo-200 border border-indigo-500/70 px-3 py-1.5 rounded-xl text-xs font-semibold"
+            >
+              🗗 Pop-up
+            </button>
+          </div>
 
-        <div id="status-card" class="mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full">
-          <span id="status-text" class="text-sm font-medium text-amber-400">Camera initializing...</span>
+          <div id="status-card" class="mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full">
+            <span id="status-text" class="text-sm font-medium text-amber-400">Camera initializing...</span>
+          </div>
         </div>
       </div>
     </div>
   </main>
 
   <!-- Standalone Teacher Face Enrollment Modal (PIN: 123) -->
-  <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-cyan-600/70 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
-      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
-        <h2 class="text-base font-bold text-cyan-300">Teacher Face Enrollment</h2>
-        <button onclick="closeTeacherEnrollModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+  <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-cyan-500/60 w-full max-w-md p-5 rounded-3xl shadow-2xl overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2.5">
+        <h2 class="text-base font-extrabold text-cyan-300">📸 Teacher Face Enrollment</h2>
+        <button onclick="closeTeacherEnrollModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
       </div>
 
-      <p id="quick-enroll-hint" class="text-xs text-slate-400 mb-3">
+      <p id="quick-enroll-hint" class="text-xs text-slate-300 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 mb-3">
         टीचर चुनें और <b>Front</b>, <b>Left</b>, और <b>Right</b> तीन साफ़ फ़ोटो लेकर सेव करें।
       </p>
 
-      <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
+      <label class="block text-xs font-semibold text-slate-300 mb-1">Select Teacher:</label>
       <select
         id="quick-enroll-teacher-select"
         onchange="resetQuickCapturedSamples()"
-        class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3"
+        class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white mb-3 focus:border-cyan-400 outline-none"
       >
         <option value="">-- Loading teachers --</option>
       </select>
 
       <!-- Desktop Only: Live Webcam Preview -->
-      <div id="quick-enroll-preview-wrap" class="relative w-full h-40 bg-black rounded-xl overflow-hidden border border-cyan-500/50 mb-3">
+      <div id="quick-enroll-preview-wrap" class="relative w-full h-40 bg-black rounded-2xl overflow-hidden border border-cyan-500/50 mb-3 shadow-inner">
         <video id="quick-enroll-video" autoplay muted playsinline></video>
-        <span class="absolute top-1.5 left-2 bg-slate-950/80 text-cyan-300 text-[10px] px-2 py-0.5 rounded-full border border-cyan-500/40">
+        <span class="absolute top-2 left-2 bg-slate-950/85 text-cyan-300 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border border-cyan-500/40">
           ● Live Webcam Preview
         </span>
       </div>
+
+      <!-- 1-Click Kiosk Light Sample Box (Appends to existing samples without deleting Office 3 photos) -->
+      <div class="mb-3 bg-emerald-950/35 border border-emerald-500/50 rounded-2xl p-2.5">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="text-[11px] font-bold text-emerald-300">⚡ Kiosk Light Calibration (1-Click)</span>
+          <span id="quick-existing-count-pill" class="text-[10px] font-semibold bg-emerald-900/80 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-500/40">0 Saved</span>
+        </div>
+        <p class="text-[10px] text-slate-300 mb-2">ऑफ़िस की पुरानी 3 फ़ोटो सुरक्षित रखकर कियोस्क की मौजूदा रोशनी वाला 1 नया सैंपल जोड़ें:</p>
+        <input id="quick-file-kiosk1" type="file" accept="image/*" capture="user" class="hidden" onchange="handleQuickSingleKioskSampleFile(this)">
+        <button
+          id="quick-btn-add-kiosk-sample"
+          type="button"
+          onclick="triggerAddSingleKioskSample('quick')"
+          class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 transition text-white py-2 rounded-xl text-xs font-bold shadow"
+        >
+          ➕ Add Live Kiosk Light Sample (1-Click)
+        </button>
+      </div>
+
+      <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Or Full 3-Photo Reset (Front + Left + Right):</div>
 
       <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
       <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
@@ -322,26 +392,26 @@
 
       <div class="grid grid-cols-3 gap-2 mb-3">
         <!-- Front -->
-        <div id="quick-card-front" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+        <div id="quick-card-front" class="bg-slate-950 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="quick-badge-front" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickFromWebcam('front')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          <button type="button" onclick="captureQuickFromWebcam('front')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
         </div>
         <!-- Left -->
-        <div id="quick-card-left" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+        <div id="quick-card-left" class="bg-slate-950 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="quick-badge-left" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickFromWebcam('left')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          <button type="button" onclick="captureQuickFromWebcam('left')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
         </div>
         <!-- Right -->
-        <div id="quick-card-right" class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+        <div id="quick-card-right" class="bg-slate-950 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
           <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="quick-badge-right" class="text-[10px] text-amber-300">Pending</span></div>
-          <button type="button" onclick="captureQuickFromWebcam('right')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+          <button type="button" onclick="captureQuickFromWebcam('right')" class="desktop-webcam-btn bg-cyan-700 hover:bg-cyan-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+          <button type="button" onclick="triggerQuickPhotoAttach('quick-file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
         </div>
       </div>
 
-      <button id="quick-btn-save-3-samples" type="button" onclick="saveQuickThreeFaceSamples()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white py-2.5 rounded-lg text-xs font-semibold">
+      <button id="quick-btn-save-3-samples" type="button" onclick="saveQuickThreeFaceSamples()" class="w-full bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 text-white py-2.5 rounded-xl text-xs font-bold shadow-lg">
         Save All 3 Photos (Front + Left + Right)
       </button>
       <p id="quick-enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
@@ -349,87 +419,87 @@
   </div>
 
   <!-- Custom Temp 4-Digit PIN Modal -->
-  <div id="temp-pin-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-emerald-600/70 w-full max-w-xs p-5 rounded-2xl shadow-2xl">
+  <div id="temp-pin-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-emerald-500/60 w-full max-w-xs p-5 rounded-3xl shadow-2xl">
       <div class="flex justify-between items-center mb-2 border-b border-slate-800 pb-2">
         <h3 id="temp-modal-title" class="text-sm font-bold text-emerald-300">Temp Universal (12h 0m • No GPS)</h3>
-        <button onclick="closeTempPinModal()" class="text-slate-400 hover:text-white font-bold text-base">✕</button>
+        <button onclick="closeTempPinModal()" class="w-6 h-6 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold text-xs flex items-center justify-center">✕</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
         Enter 4-Digit Temporary Universal PIN, or tap <b>Request PIN</b> to generate and save a new PIN in Google Sheet.
       </p>
-      <input id="temp-pin-input" type="tel" inputmode="numeric" maxlength="4" placeholder="4-Digit PIN (e.g. 4829)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-center text-base font-bold tracking-widest text-white mb-3">
+      <input id="temp-pin-input" type="tel" inputmode="numeric" maxlength="4" placeholder="• • • •" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-center text-lg font-extrabold tracking-widest text-white mb-3 focus:border-emerald-400 outline-none">
       <div class="grid grid-cols-2 gap-2 mb-2">
-        <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white py-2 rounded-lg text-xs font-semibold">Request PIN</button>
-        <button id="btn-activate-temp-pin" type="button" onclick="submitTempUniversalPin()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold">Activate (12h)</button>
+        <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-500 text-white py-2 rounded-xl text-xs font-semibold">Request PIN</button>
+        <button id="btn-activate-temp-pin" type="button" onclick="submitTempUniversalPin()" class="bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-xl text-xs font-semibold">Activate (12h)</button>
       </div>
       <p id="temp-pin-modal-msg" class="text-[11px] text-center text-amber-300 mt-1.5"></p>
     </div>
   </div>
 
   <!-- Admin Modal -->
-  <div id="admin-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 w-full max-w-md p-5 rounded-2xl shadow-2xl overflow-y-auto max-h-[92vh]">
-      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2">
-        <h2 class="text-lg font-bold text-sky-400">Admin Kiosk Control</h2>
-        <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+  <div id="admin-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md p-5 rounded-3xl shadow-2xl overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2.5">
+        <h2 class="text-lg font-extrabold text-sky-400">⚙️ Admin Kiosk Control</h2>
+        <button onclick="closeAdminModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
       </div>
 
       <!-- Pending Mobile Photos Processor inside Admin -->
-      <div id="admin-pending-box" class="hidden mb-4 bg-fuchsia-950/40 p-3.5 rounded-xl border border-fuchsia-500/60">
+      <div id="admin-pending-box" class="hidden mb-4 bg-fuchsia-950/40 p-3.5 rounded-2xl border border-fuchsia-500/60">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-fuchsia-300">Mobile Uploaded Photos Pending</h3>
-          <span id="admin-pending-count-badge" class="text-xs font-bold bg-fuchsia-700 text-white px-2 py-0.5 rounded-full">0</span>
+          <span id="admin-pending-count-badge" class="text-xs font-bold bg-fuchsia-700 text-white px-2.5 py-0.5 rounded-full">0</span>
         </div>
         <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो को इस कंप्यूटर पर प्रोसेस करके सेव करें।</p>
-        <button type="button" onclick="processPendingMobilePhotos()" class="w-full bg-fuchsia-600 hover:bg-fuchsia-500 text-white py-2 rounded-lg text-xs font-bold">
+        <button type="button" onclick="processPendingMobilePhotos()" class="w-full bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 text-white py-2 rounded-xl text-xs font-bold shadow">
           ⚡ Process All Mobile Photos Now
         </button>
       </div>
 
       <!-- Saved Window Mode, Position & Size Control -->
-      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+      <div class="mb-4 bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-indigo-300">Pinned Mode, Position &amp; Size</h3>
           <button type="button" onclick="resetSavedWindowPlacement()" class="text-[11px] text-rose-300 underline">Reset Default</button>
         </div>
         <p id="admin-win-pos-info" class="text-[11px] text-slate-300 mb-2">Small (276×353)</p>
-        <button type="button" onclick="saveCurrentWindowPlacement(true, false)" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">
+        <button type="button" onclick="saveCurrentWindowPlacement(true, false)" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-xl text-xs font-semibold">
           📌 Pin Current Mode, Position &amp; Size
         </button>
       </div>
 
       <!-- Temp Universal Timer -->
-      <div class="mb-4 bg-indigo-950/40 p-3.5 rounded-xl border border-indigo-500/60">
+      <div class="mb-4 bg-indigo-950/40 p-3.5 rounded-2xl border border-indigo-500/60">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-indigo-300">Temp Universal Time (Hours / Minutes)</h3>
-          <span id="admin-live-countdown" class="text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40">--:--:--</span>
+          <span id="admin-live-countdown" class="text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded-lg border border-emerald-500/40">--:--:--</span>
         </div>
         <p class="text-[11px] text-slate-300 mb-2.5">जितने घंटे या मिनट सेट करेंगे, पिन से Universal एक्टिव होने पर उतने समय की उल्टी गिनती शुरू हो जाएगी।</p>
         <div class="grid grid-cols-2 gap-2 mb-2">
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Hours (घंटे)</label>
-            <input id="temp-hours-input" type="number" min="0" max="168" step="1" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+            <input id="temp-hours-input" type="number" min="0" max="168" step="1" value="12" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
           </div>
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Minutes (मिनट)</label>
-            <input id="temp-minutes-input" type="number" min="0" max="59" step="1" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+            <input id="temp-minutes-input" type="number" min="0" max="59" step="1" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="saveTempUniversalDuration()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-xs font-semibold">Save Time</button>
-          <button type="button" onclick="stopTempUniversalNow()" class="bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-3 py-2 rounded-lg text-xs font-semibold">Stop Now</button>
+          <button type="button" onclick="saveTempUniversalDuration()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2 rounded-xl text-xs font-semibold">Save Time</button>
+          <button type="button" onclick="stopTempUniversalNow()" class="bg-rose-900/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-3 py-2 rounded-xl text-xs font-semibold">Stop Now</button>
         </div>
         <p id="temp-duration-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
 
       <!-- Current 4-Digit Temp Universal PIN Viewer -->
-      <div class="mb-4 bg-emerald-950/40 p-3.5 rounded-xl border border-emerald-600/60">
+      <div class="mb-4 bg-emerald-950/40 p-3.5 rounded-2xl border border-emerald-600/60">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-emerald-300">Temp Universal PIN (Sheet Synced)</h3>
-          <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold">Request PIN</button>
+          <button type="button" onclick="requestNewTempPinToSheet()" class="bg-amber-600 hover:bg-amber-500 text-white px-2.5 py-1 rounded-lg text-[11px] font-semibold">Request PIN</button>
         </div>
-        <div class="flex items-center justify-between bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2">
+        <div class="flex items-center justify-between bg-slate-900 border border-emerald-500/40 rounded-xl px-3 py-2">
           <div>
             <span class="text-[10px] text-slate-400 block">Active 4-Digit PIN (From Sheet):</span>
             <span id="admin-current-temp-pin" class="text-2xl font-extrabold tracking-widest text-emerald-400">----</span>
@@ -442,7 +512,7 @@
       </div>
 
       <!-- Same-Teacher Punch Delay Settings -->
-      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+      <div class="mb-4 bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <div class="flex items-center justify-between gap-2 mb-1">
           <h3 class="text-sm font-semibold text-sky-300">Same-Teacher Punch Delay (Seconds)</h3>
           <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer select-none">
@@ -451,28 +521,28 @@
           </label>
         </div>
         <div class="flex items-center gap-2">
-          <input id="punch-delay-input" type="number" min="0" max="3600" step="1" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
-          <button onclick="savePunchDelaySetting()" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Delay</button>
+          <input id="punch-delay-input" type="number" min="0" max="3600" step="1" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          <button onclick="savePunchDelaySetting()" class="bg-sky-600 hover:bg-sky-500 text-white px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">Save Delay</button>
         </div>
         <p id="punch-delay-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
 
       <!-- GPS Radius Settings -->
-      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+      <div class="mb-4 bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <h3 class="text-sm font-semibold text-amber-400 mb-1">GPS Radius Setting (Meters)</h3>
         <div class="flex items-center gap-2">
-          <input id="gps-radius-input" type="number" min="5" max="5000" step="1" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
-          <button onclick="saveGpsRadius()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">Save Meters</button>
+          <input id="gps-radius-input" type="number" min="5" max="5000" step="1" value="30" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          <button onclick="saveGpsRadius()" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">Save Meters</button>
         </div>
         <p id="gps-radius-status" class="text-[11px] text-emerald-300 mt-1.5"></p>
       </div>
 
       <!-- Universal Binding & Device GPS Bypass List -->
-      <div class="mb-4 bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+      <div class="mb-4 bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <h3 class="text-sm font-semibold text-emerald-400 mb-1">Permanent Universal Kiosk Binding &amp; GPS Control</h3>
-        <input id="universal-label-input" type="text" placeholder="Device Label (e.g. Office / Gate Kiosk)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
-        <input id="universal-pin-input" type="password" value="bps1234" placeholder="Universal PIN (bps1234)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mb-2">
-        <button onclick="bindUniversalDevice()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-xs font-semibold mb-3">Bind as Permanent Universal Device (No GPS)</button>
+        <input id="universal-label-input" type="text" placeholder="Device Label (e.g. Office / Gate Kiosk)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white mb-2">
+        <input id="universal-pin-input" type="password" value="bps1234" placeholder="Universal PIN (bps1234)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white mb-2">
+        <button onclick="bindUniversalDevice()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-xl text-xs font-semibold mb-3">Bind as Permanent Universal Device (No GPS)</button>
         <div class="border-t border-slate-700 pt-2.5">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-semibold text-sky-300">Universal Devices List</span>
@@ -485,19 +555,36 @@
       </div>
 
       <!-- Face Enrollment inside Admin -->
-      <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+      <div class="bg-slate-800/80 p-3.5 rounded-2xl border border-slate-700">
         <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face</h3>
         <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
-        <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white mb-3">
+        <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white mb-3">
           <option value="">-- Loading teachers --</option>
         </select>
 
         <!-- Desktop Only: Live Webcam Preview inside Admin -->
-        <div id="admin-enroll-preview-wrap" class="relative w-full h-36 bg-black rounded-xl overflow-hidden border border-sky-500/50 mb-3">
+        <div id="admin-enroll-preview-wrap" class="relative w-full h-36 bg-black rounded-2xl overflow-hidden border border-sky-500/50 mb-3">
           <video id="admin-enroll-video" autoplay muted playsinline></video>
-          <span class="absolute top-1.5 left-2 bg-slate-950/80 text-sky-300 text-[10px] px-2 py-0.5 rounded-full border border-sky-500/40">
+          <span class="absolute top-2 left-2 bg-slate-950/85 text-sky-300 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border border-sky-500/40">
             ● Live Webcam Preview
           </span>
+        </div>
+
+        <!-- 1-Click Kiosk Light Sample inside Admin -->
+        <div class="mb-3 bg-emerald-950/35 border border-emerald-500/50 rounded-2xl p-2.5">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[11px] font-bold text-emerald-300">⚡ Kiosk Light Calibration (1-Click)</span>
+            <span id="admin-existing-count-pill" class="text-[10px] font-semibold bg-emerald-900/80 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-500/40">0 Saved</span>
+          </div>
+          <input id="admin-file-kiosk1" type="file" accept="image/*" capture="user" class="hidden" onchange="handleAdminSingleKioskSampleFile(this)">
+          <button
+            id="admin-btn-add-kiosk-sample"
+            type="button"
+            onclick="triggerAddSingleKioskSample('admin')"
+            class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white py-2 rounded-xl text-xs font-bold shadow"
+          >
+            ➕ Add Live Kiosk Light Sample (Keep Existing)
+          </button>
         </div>
 
         <input id="file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoAttach('front', this)">
@@ -506,26 +593,26 @@
 
         <div class="grid grid-cols-3 gap-2 mb-3">
           <!-- Front -->
-          <div id="admin-card-front" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div id="admin-card-front" class="bg-slate-900 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">1. Front<br><span id="badge-front" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminFromWebcam('front')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+            <button type="button" onclick="captureAdminFromWebcam('front')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-front')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
           </div>
           <!-- Left -->
-          <div id="admin-card-left" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div id="admin-card-left" class="bg-slate-900 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">2. Left<br><span id="badge-left" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminFromWebcam('left')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+            <button type="button" onclick="captureAdminFromWebcam('left')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-left')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
           </div>
           <!-- Right -->
-          <div id="admin-card-right" class="bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5">
+          <div id="admin-card-right" class="bg-slate-900 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5">
             <div class="text-[11px] font-semibold text-slate-200">3. Right<br><span id="badge-right" class="text-[10px] text-amber-300">Pending</span></div>
-            <button type="button" onclick="captureAdminFromWebcam('right')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded text-[10px] font-semibold">📷 Use Webcam</button>
-            <button type="button" onclick="triggerPhotoAttach('file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold">📁 Upload</button>
+            <button type="button" onclick="captureAdminFromWebcam('right')" class="desktop-webcam-btn bg-sky-700 hover:bg-sky-600 text-white py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📷 Use Webcam</button>
+            <button type="button" onclick="triggerPhotoAttach('file-right')" class="mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold">📁 Upload</button>
           </div>
         </div>
 
-        <button id="btn-save-3-samples" type="button" onclick="saveAllThreeFaceSamples()" class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-semibold">
+        <button id="btn-save-3-samples" type="button" onclick="saveAllThreeFaceSamples()" class="w-full bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white py-2.5 rounded-xl text-xs font-bold shadow">
           Save All 3 Photos (Front + Left + Right)
         </button>
         <p id="enroll-status" class="text-center text-xs font-semibold mt-2 text-amber-300"></p>
@@ -533,8 +620,8 @@
     </div>
   </div>
 
-  <footer class="w-full text-center pb-1 text-[11px] text-slate-500 border-t border-slate-800 pt-2">
-    Brahmadev Public School • Fast 128-Point Face-API Kiosk
+  <footer class="w-full max-w-md mx-auto text-center pb-1 text-[11px] text-slate-400 border-t border-slate-800/80 pt-2">
+    Brahmadev Public School • SSD MobileNet v1 Biometric Kiosk
   </footer>
 
   <script>
@@ -547,14 +634,15 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Stabilized face-api.js 128-point Euclidean Distance Thresholds (Lower = Stricter)
+    // Stabilized face-api.js (SSD MobileNet v1) 128-point Euclidean Distance Thresholds
     const DESCRIPTOR_LENGTH = 128;
     const MAX_MATCH_DISTANCE = 0.44;
     const MEAN_MATCH_DISTANCE = 0.42;
     const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
     const REQUIRED_CONSECUTIVE_MATCHES = 2;
+    const MAX_STORED_SAMPLES_PER_TEACHER = 5;
     const AUTO_SYNC_INTERVAL_MS = 120000;
-    const SCAN_INTERVAL_MS = 320;
+    const SCAN_INTERVAL_MS = 380;
     const STATUS_RESET_AFTER_MS = 3000;
     const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
 
@@ -629,6 +717,8 @@
       const quickHint = document.getElementById("quick-enroll-hint");
       const quickSaveBtn = document.getElementById("quick-btn-save-3-samples");
       const adminSaveBtn = document.getElementById("btn-save-3-samples");
+      const quickKioskBtn = document.getElementById("quick-btn-add-kiosk-sample");
+      const adminKioskBtn = document.getElementById("admin-btn-add-kiosk-sample");
 
       if (quickPreview) quickPreview.classList.toggle("hidden", mobile);
       if (adminPreview) adminPreview.classList.toggle("hidden", mobile);
@@ -640,17 +730,28 @@
       document.querySelectorAll(".mobile-upload-btn").forEach(btn => {
         if (mobile) {
           btn.innerText = "📷 Mobile Camera";
-          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded-lg text-[10px] font-semibold";
         } else {
           btn.innerText = "📁 Upload";
-          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold";
         }
       });
 
+      if (quickKioskBtn) {
+        quickKioskBtn.innerText = mobile
+          ? "📷 Capture 1 Kiosk Photo & Append Now"
+          : "➕ Add Live Kiosk Light Sample (1-Click)";
+      }
+      if (adminKioskBtn) {
+        adminKioskBtn.innerText = mobile
+          ? "📷 Capture 1 Kiosk Photo & Append Now"
+          : "➕ Add Live Kiosk Light Sample (Keep Existing)";
+      }
+
       if (quickHint) {
         quickHint.innerHTML = mobile
-          ? "टीचर चुनें और <b>Mobile Camera</b> से <b>Front</b>, <b>Left</b>, <b>Right</b> तीन फ़ोटो खींचकर अपलोड करें—फिर कंप्यूटर पर <b>⚡ Process Photos</b> दबा दें।"
-          : "टीचर चुनें और <b>Use Webcam</b> से लाइव फ़ोटो लें या <b>Upload</b> से 3 फ़ोटो (Front, Left, Right) सेव करें।";
+          ? "<b>1-Click Kiosk Sample</b> से मौजूदा रोशनी की 1 फ़ोटो सीधे जोड़ें, या नीचे <b>Front, Left, Right</b> तीन फ़ोटो अपलोड करें।"
+          : "टीचर चुनें: अगर ऑफ़िस में 3 फ़ोटो पहले से सेव हैं तो ऊपर <b>➕ Add Live Kiosk Light Sample</b> दबाएँ, या नीचे 3 नई फ़ोटो सेव करें।";
       }
       if (quickSaveBtn) {
         quickSaveBtn.innerText = mobile
@@ -663,7 +764,137 @@
           : "Save All 3 Photos (Front + Left + Right)";
       }
       updatePendingMobileUi();
+      updateExistingSampleCounts();
     }
+
+    function updateExistingSampleCounts() {
+      const qSel = document.getElementById("quick-enroll-teacher-select");
+      const qPill = document.getElementById("quick-existing-count-pill");
+      if (qSel && qPill) {
+        const t = registeredTeachers.find(item => String(item.deviceId) === String(qSel.value));
+        const cnt = t ? parseDescriptorsList(t.faceDescriptor).length : 0;
+        qPill.innerText = qSel.value ? `${cnt} Saved` : "Select Teacher";
+      }
+      const aSel = document.getElementById("enroll-teacher-select");
+      const aPill = document.getElementById("admin-existing-count-pill");
+      if (aSel && aPill) {
+        const t = registeredTeachers.find(item => String(item.deviceId) === String(aSel.value));
+        const cnt = t ? parseDescriptorsList(t.faceDescriptor).length : 0;
+        aPill.innerText = aSel.value ? `${cnt} Saved` : "Select Teacher";
+      }
+    }
+
+    // ==================== 1-CLICK APPEND KIOSK LIGHT SAMPLE ====================
+    async function appendSingleDescriptorAndSave(teacherId, newDescriptor, setStatusFn) {
+      const teacher = registeredTeachers.find(t => String(t.deviceId) === String(teacherId));
+      const existingArr = teacher
+        ? parseDescriptorsList(teacher.faceDescriptor).map(f32 => Array.from(f32))
+        : [];
+
+      let merged = [];
+      if (existingArr.length >= MAX_STORED_SAMPLES_PER_TEACHER) {
+        // Keep the original 3 office samples + most recent kiosk sample(s), then add the new one
+        merged = existingArr.slice(0, 3).concat(existingArr.slice(4), [newDescriptor]);
+      } else {
+        merged = existingArr.concat([newDescriptor]);
+      }
+
+      const jsonStr = JSON.stringify(merged);
+      setStatusFn(`Saving sample #${merged.length} to Google Sheet...`, "neutral");
+
+      const res = await fetch(WEB_APP_URL, {
+        method: "POST",
+        keepalive: true,
+        body: JSON.stringify({
+          action: "enrollFace",
+          userId: teacherId,
+          faceDescriptor: jsonStr
+        })
+      });
+      const data = await res.json();
+      if (data && data.status === "SUCCESS") {
+        if (teacher) teacher.faceDescriptor = jsonStr;
+        rebuildPreparedTeachers();
+        populateTeacherDropdowns();
+        updateExistingSampleCounts();
+        setStatusFn(`✓ Added! Total ${merged.length} sample(s) saved. Ready to scan!`, "success");
+      } else {
+        setStatusFn((data && data.message) || "Failed to save kiosk sample.", "error");
+      }
+    }
+
+    async function triggerAddSingleKioskSample(sourceContext) {
+      const isQuick = sourceContext === "quick";
+      const teacherId = document.getElementById(isQuick ? "quick-enroll-teacher-select" : "enroll-teacher-select").value;
+      const setStatusFn = isQuick ? setQuickEnrollStatusText : setEnrollStatusText;
+
+      if (!teacherId) {
+        setStatusFn("Please select a teacher first.", "error");
+        return;
+      }
+      if (!isModelLoaded) {
+        setStatusFn("Wait for SSD MobileNet models to finish loading...", "neutral");
+        return;
+      }
+
+      if (isMobileDevice()) {
+        const inp = document.getElementById(isQuick ? "quick-file-kiosk1" : "admin-file-kiosk1");
+        if (inp) { inp.value = ""; inp.click(); }
+        return;
+      }
+
+      setStatusFn("Capturing live kiosk lighting sample...", "neutral");
+      try {
+        const videoEl = isQuick ? quickEnrollVideo : adminEnrollVideo;
+        const descriptor = await extractFaceApiDescriptorFromLiveVideo(videoEl);
+        if (!descriptor) {
+          setStatusFn("चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।", "error");
+          return;
+        }
+        await appendSingleDescriptorAndSave(teacherId, descriptor, setStatusFn);
+      } catch (err) {
+        setStatusFn("Error: " + err.message, "error");
+      }
+    }
+
+    async function handleQuickSingleKioskSampleFile(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const teacherId = document.getElementById("quick-enroll-teacher-select").value;
+      if (!teacherId) return;
+      setQuickEnrollStatusText("Processing kiosk photo...", "neutral");
+      try {
+        const dataUrl = await compressMobilePhotoToBase64(file);
+        const descriptor = await extractFaceApiDescriptorFromDataUrl(dataUrl);
+        if (!descriptor) {
+          setQuickEnrollStatusText("चेहरा साफ़ नहीं दिखा — साफ़ रोशनी में दोबारा फ़ोटो लें।", "error");
+          return;
+        }
+        await appendSingleDescriptorAndSave(teacherId, descriptor, setQuickEnrollStatusText);
+      } catch (err) {
+        setQuickEnrollStatusText("Error: " + err.message, "error");
+      }
+    }
+
+    async function handleAdminSingleKioskSampleFile(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const teacherId = document.getElementById("enroll-teacher-select").value;
+      if (!teacherId) return;
+      setEnrollStatusText("Processing kiosk photo...", "neutral");
+      try {
+        const dataUrl = await compressMobilePhotoToBase64(file);
+        const descriptor = await extractFaceApiDescriptorFromDataUrl(dataUrl);
+        if (!descriptor) {
+          setEnrollStatusText("चेहरा साफ़ नहीं दिखा — साफ़ रोशनी में दोबारा फ़ोटो लें।", "error");
+          return;
+        }
+        await appendSingleDescriptorAndSave(teacherId, descriptor, setEnrollStatusText);
+      } catch (err) {
+        setEnrollStatusText("Error: " + err.message, "error");
+      }
+    }
+    // =========================================================================
 
     // ==================== MOBILE ZERO-AI COMPRESSION ====================
     async function compressMobilePhotoToBase64(file) {
@@ -708,7 +939,7 @@
       }
     }
 
-    // ==================== FACE-API 128-PT EXTRACTORS ====================
+    // ==================== SSD MOBILENET V1 128-PT EXTRACTORS ====================
     async function extractFaceApiDescriptorFromDataUrl(dataUrl) {
       const img = await new Promise((resolve, reject) => {
         const im = new Image();
@@ -719,7 +950,7 @@
 
       const baseW = img.naturalWidth || img.width;
       const baseH = img.naturalHeight || img.height;
-      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.35 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 });
       const angles = [0, 90, 270, 180];
 
       for (const angle of angles) {
@@ -747,7 +978,7 @@
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
         throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
       }
-      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.55 });
       const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks().withFaceDescriptor();
       if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
         return null;
@@ -761,7 +992,7 @@
         return;
       }
       if (!isModelLoaded) {
-        alert("Wait for Face AI models to finish loading on computer...");
+        alert("Wait for SSD MobileNet models to finish loading on computer...");
         return;
       }
       if (isProcessingPending) return;
@@ -845,8 +1076,8 @@
 
     function drawLiveFocusBox(boxObj, label, colorHex) {
       if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
-      const cw = camFrame.clientWidth || 250;
-      const ch = camFrame.clientHeight || 210;
+      const cw = camFrame.clientWidth || 265;
+      const ch = camFrame.clientHeight || 235;
       if (overlayCanvas.width !== cw || overlayCanvas.height !== ch) {
         overlayCanvas.width = cw;
         overlayCanvas.height = ch;
@@ -871,13 +1102,13 @@
         x = cw - (x + w);
       }
 
-      const cornerLen = Math.min(22, w * 0.25, h * 0.25);
+      const cornerLen = Math.min(24, w * 0.25, h * 0.25);
       overlayCtx.strokeStyle = colorHex || "#38bdf8";
-      overlayCtx.lineWidth = 3;
+      overlayCtx.lineWidth = 3.2;
       overlayCtx.lineCap = "round";
 
       overlayCtx.save();
-      overlayCtx.globalAlpha = 0.28;
+      overlayCtx.globalAlpha = 0.25;
       overlayCtx.strokeRect(x, y, w, h);
       overlayCtx.restore();
 
@@ -891,10 +1122,10 @@
       if (label) {
         overlayCtx.font = "bold 11px Segoe UI, Arial, sans-serif";
         const textW = overlayCtx.measureText(label).width;
-        const padX = 6;
-        const boxY = Math.max(4, y - 22);
-        overlayCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
-        overlayCtx.fillRect(x, boxY, textW + padX * 2, 18);
+        const padX = 7;
+        const boxY = Math.max(6, y - 22);
+        overlayCtx.fillStyle = "rgba(9, 13, 22, 0.92)";
+        overlayCtx.fillRect(x, boxY, textW + padX * 2, 19);
         overlayCtx.fillStyle = colorHex || "#38bdf8";
         overlayCtx.fillText(label, x + padX, boxY + 13);
       }
@@ -984,6 +1215,7 @@
         select.innerHTML = html;
         if (previousSelected) select.value = previousSelected;
       });
+      updateExistingSampleCounts();
     }
 
     function getTeacherNameById(devId) {
@@ -1057,19 +1289,20 @@
         }
         if (card) {
           card.className = done
-            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
-            : "bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-xl p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-950 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5";
         }
       });
     }
 
     function resetQuickCapturedSamples() {
       quickCapturedSlots = { front: null, left: null, right: null };
-      ["quick-file-front", "quick-file-left", "quick-file-right"].forEach(id => {
+      ["quick-file-front", "quick-file-left", "quick-file-right", "quick-file-kiosk1"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp) inp.value = "";
       });
       updateQuickAngleBadges();
+      updateExistingSampleCounts();
       setQuickEnrollStatusText("", "neutral");
     }
 
@@ -1077,7 +1310,7 @@
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       if (!isMobileDevice() && !isModelLoaded) {
-        setQuickEnrollStatusText("Wait for Face AI models to finish loading...", "neutral");
+        setQuickEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
@@ -1087,7 +1320,7 @@
     async function captureQuickFromWebcam(angleKey) {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded) { setQuickEnrollStatusText("Wait for Face AI models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setQuickEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
@@ -1434,10 +1667,10 @@
       if (expiry > Date.now()) {
         const hms = formatCountdownHMS(expiry - Date.now());
         if (headerClock) { headerClock.classList.remove("hidden"); headerClock.innerText = `⏳ Temp Universal Left: ${hms}`; }
-        if (adminClock) { adminClock.innerText = `⏳ ${hms}`; adminClock.className = "text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded border border-emerald-500/40"; }
+        if (adminClock) { adminClock.innerText = `⏳ ${hms}`; adminClock.className = "text-xs font-mono font-bold text-emerald-300 bg-slate-900 px-2 py-0.5 rounded-lg border border-emerald-500/40"; }
       } else {
         if (headerClock) { headerClock.classList.add("hidden"); headerClock.innerText = "⏳ 00:00:00"; }
-        if (adminClock) { adminClock.innerText = `Inactive (${formatDurationShort()})`; adminClock.className = "text-xs font-mono font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700"; }
+        if (adminClock) { adminClock.innerText = `Inactive (${formatDurationShort()})`; adminClock.className = "text-xs font-mono font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-700"; }
         updateModeLabels();
       }
     }
@@ -1638,19 +1871,20 @@
         }
         if (card) {
           card.className = done
-            ? "bg-emerald-950/50 border border-emerald-500 rounded-lg p-2 text-center flex flex-col gap-1.5"
-            : "bg-slate-900 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-1.5";
+            ? "bg-emerald-950/50 border border-emerald-500 rounded-xl p-2 text-center flex flex-col gap-1.5"
+            : "bg-slate-900 border border-slate-700 rounded-xl p-2 text-center flex flex-col gap-1.5";
         }
       });
     }
 
     function resetCapturedSamples() {
       capturedSlots = { front: null, left: null, right: null };
-      ["file-front", "file-left", "file-right"].forEach(id => {
+      ["file-front", "file-left", "file-right", "admin-file-kiosk1"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp) inp.value = "";
       });
       updateAngleBadges();
+      updateExistingSampleCounts();
       setEnrollStatusText("", "neutral");
     }
 
@@ -1658,7 +1892,7 @@
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       if (!isMobileDevice() && !isModelLoaded) {
-        setEnrollStatusText("Wait for Face AI models to finish loading...", "neutral");
+        setEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral");
         return;
       }
       const inp = document.getElementById(inputId);
@@ -1668,7 +1902,7 @@
     async function captureAdminFromWebcam(angleKey) {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
-      if (!isModelLoaded) { setEnrollStatusText("Wait for Face AI models to finish loading...", "neutral"); return; }
+      if (!isModelLoaded) { setEnrollStatusText("Wait for SSD MobileNet models to finish loading...", "neutral"); return; }
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
@@ -1827,7 +2061,7 @@
         const dev = map[tok];
         const gpsRequired = dev.requireGps === true;
         return `
-          <div class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 gap-2">
+          <div class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 gap-2">
             <div class="min-w-0">
               <div class="text-xs font-semibold text-white truncate">${escapeHtml(dev.label || "Universal Device")} ${tok === currentToken ? '<span class="text-[10px] text-sky-400">(Current)</span>' : ""}</div>
               <div class="text-[10px] text-slate-400 truncate">${escapeHtml(tok)}</div>
@@ -1838,7 +2072,7 @@
                 <input type="checkbox" ${gpsRequired ? "checked" : ""} onchange="toggleUniversalDeviceGps('${escapeAttr(tok)}', this.checked)" class="w-4 h-4 accent-emerald-500 rounded">
                 <span>GPS</span>
               </label>
-              <button type="button" onclick="deleteUniversalDevice('${escapeAttr(tok)}')" class="bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-2 py-1 rounded text-[10px] font-semibold">Delete</button>
+              <button type="button" onclick="deleteUniversalDevice('${escapeAttr(tok)}')" class="bg-rose-950/80 hover:bg-rose-800 text-rose-200 border border-rose-600/60 px-2 py-1 rounded-lg text-[10px] font-semibold">Delete</button>
             </div>
           </div>`;
       }).join("");
@@ -1873,12 +2107,12 @@
         modeLine.innerText = `Temp Universal Active (${remText} left • No GPS)`;
         if (tempBtn) {
           tempBtn.innerText = `✓ Temp Universal (${remText})`;
-          tempBtn.className = "bg-emerald-800/80 text-emerald-100 border border-emerald-400 px-3.5 py-1.5 rounded-lg text-xs font-semibold";
+          tempBtn.className = "bg-emerald-800/80 text-emerald-100 border border-emerald-400 px-3.5 py-1.5 rounded-xl text-xs font-semibold";
         }
       } else {
         if (tempBtn) {
           tempBtn.innerText = "🔑 Temp Universal (4-Digit PIN)";
-          tempBtn.className = "bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-lg text-xs font-semibold";
+          tempBtn.className = "bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-3.5 py-1.5 rounded-xl text-xs font-semibold";
         }
         modeLine.innerText = clientMode === "universal"
           ? (gpsBypassed ? "Universal Kiosk (GPS Bypassed)" : `Universal Kiosk (${radius}m GPS Active)`)
@@ -1886,24 +2120,24 @@
       }
 
       document.getElementById("policy-badge").innerText = attendanceMode === "Only_Universal"
-        ? `Policy: Only Universal Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`
-        : `Policy: Universal + Teacher Devices (${gpsBypassed ? "No GPS" : radius + "m GPS"})`;
+        ? `Policy: Only Universal (${gpsBypassed ? "No GPS" : radius + "m GPS"})`
+        : `Policy: Universal + Teacher (${gpsBypassed ? "No GPS" : radius + "m GPS"})`;
     }
 
     function setFrameOverlay(html, tone, show) {
       if (!frameOverlayStatus) return;
       if (!show || !html) {
-        frameOverlayStatus.className = "hidden absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl text-center text-[11px] font-bold shadow-lg";
+        frameOverlayStatus.className = "hidden absolute bottom-2.5 inset-x-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl text-center text-[11px] font-bold shadow-lg";
         frameOverlayStatus.innerHTML = "";
         return;
       }
       frameOverlayStatus.className = tone === "success"
-        ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-[11px] font-bold text-emerald-200 shadow-lg"
+        ? "block absolute bottom-2.5 inset-x-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl bg-emerald-950/95 border border-emerald-400 text-center text-[11px] font-bold text-emerald-200 shadow-lg"
         : tone === "error"
-          ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-red-950/90 border border-red-400 text-center text-[11px] font-bold text-red-200 shadow-lg"
+          ? "block absolute bottom-2.5 inset-x-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl bg-red-950/95 border border-red-400 text-center text-[11px] font-bold text-red-200 shadow-lg"
           : tone === "warn"
-            ? "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400 text-center text-[11px] font-bold text-amber-200 shadow-lg"
-            : "block absolute bottom-2 inset-x-2 z-10 pointer-events-none px-2 py-1.5 rounded-xl bg-slate-950/85 border border-sky-400/60 text-center text-[11px] font-bold text-sky-200 shadow-lg";
+            ? "block absolute bottom-2.5 inset-x-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl bg-amber-950/95 border border-amber-400 text-center text-[11px] font-bold text-amber-200 shadow-lg"
+            : "block absolute bottom-2.5 inset-x-2.5 z-10 pointer-events-none px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-sky-400/60 text-center text-[11px] font-bold text-sky-200 shadow-lg";
       frameOverlayStatus.innerHTML = html;
     }
 
@@ -1911,12 +2145,12 @@
       if (statusResetTimer) { clearTimeout(statusResetTimer); statusResetTimer = null; }
       statusText.innerHTML = html;
       statusCard.className = tone === "success"
-        ? "mt-3 px-4 py-3 rounded-xl bg-emerald-950 border border-emerald-600 text-center w-full text-emerald-300"
+        ? "mt-3 px-4 py-3 rounded-xl bg-emerald-950/90 border border-emerald-500 text-center w-full text-emerald-200 shadow-md"
         : tone === "error"
-          ? "mt-3 px-4 py-3 rounded-xl bg-red-950 border border-red-600 text-center w-full text-red-300"
+          ? "mt-3 px-4 py-3 rounded-xl bg-red-950/90 border border-red-500 text-center w-full text-red-200 shadow-md"
           : tone === "warn"
-            ? "mt-3 px-4 py-3 rounded-xl bg-amber-950 border border-amber-600 text-center w-full text-amber-300"
-            : "mt-3 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-center w-full text-amber-400";
+            ? "mt-3 px-4 py-3 rounded-xl bg-amber-950/90 border border-amber-500 text-center w-full text-amber-200 shadow-md"
+            : "mt-3 px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-700/80 text-center w-full text-sky-300";
 
       if (showInFrame) { setFrameOverlay(html, tone, true); setPopupNameStrip(html, tone); }
       else { setFrameOverlay("", tone, false); setPopupNameStrip("● Live Focus Scan — Ready", "neutral"); }
@@ -2216,20 +2450,20 @@
       fetchConfigAndTeachers(false);
 
       try {
-        loadingBox.innerText = "Loading Fast Face-API Models...";
+        loadingBox.innerText = "Loading SSD MobileNet v1 Models...";
         await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = "Face-API Ready (Fast & Strict 128-pt)";
-        loadingBox.className = "text-emerald-400 font-medium text-xs mb-2 text-center";
+        loadingBox.innerText = "● SSD MobileNet v1 Ready (128-pt)";
+        loadingBox.className = "bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } catch (err) {
         loadingBox.innerText = "Model load error: " + err.message;
-        loadingBox.className = "text-red-400 font-medium text-xs mb-2 text-center";
+        loadingBox.className = "bg-red-950/80 border border-red-500/40 text-red-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } finally {
         isModelLoading = false;
@@ -2254,7 +2488,7 @@
 
       isScanBusy = true;
       try {
-        const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 });
+        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.60 });
         const det = await faceapi.detectSingleFace(video, opts).withFaceLandmarks().withFaceDescriptor();
 
         if (!det || !det.detection || !det.detection.box) {
@@ -2407,7 +2641,7 @@
         body: JSON.stringify({
           userId: teacher.deviceId,
           teacherName: teacher.name,
-          punchMode: "Face",
+          punchMode: isMobileDevice() ? "Mobile Face" : "Web Face",
           clientMode: getClientMode(),
           deviceToken: getDeviceToken(),
           isTempUniversal: isTempUniversalActive(),
