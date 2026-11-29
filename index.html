@@ -40,7 +40,7 @@
       z-index: 8;
     }
 
-    /* GPU-Accelerated Biometric Laser Sweep (Zero Layout Reflow) */
+    /* GPU-Accelerated Biometric Laser Sweep */
     @keyframes scanSweepGpu {
       0%, 100% { transform: translate3d(0, 22px, 0); opacity: 0.25; }
       50% { transform: translate3d(0, 200px, 0); opacity: 0.85; }
@@ -660,10 +660,6 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    // Reusable offscreen canvas so browser doesn't allocate memory every frame
-    const scanCanvas = document.createElement("canvas");
-    const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
-
     let isModelLoaded = false;
     let isModelLoading = false;
     let isProcessingPending = false;
@@ -954,7 +950,7 @@
 
       const baseW = img.naturalWidth || img.width;
       const baseH = img.naturalHeight || img.height;
-      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 });
       const angles = [0, 90, 270, 180];
 
       for (const angle of angles) {
@@ -982,7 +978,7 @@
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
         throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
       }
-      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.55 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.40 });
       const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks().withFaceDescriptor();
       if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
         return null;
@@ -1078,7 +1074,7 @@
       overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
     }
 
-    function drawLiveFocusBox(boxObj, label, colorHex, srcW, srcH) {
+    function drawLiveFocusBox(boxObj, label, colorHex) {
       if (!overlayCanvas || !overlayCtx || !video || !video.videoWidth || !video.videoHeight) return;
       const cw = camFrame.clientWidth || 265;
       const ch = camFrame.clientHeight || 235;
@@ -1089,8 +1085,8 @@
       overlayCtx.clearRect(0, 0, cw, ch);
       if (!boxObj) return;
 
-      const vw = srcW || video.videoWidth;
-      const vh = srcH || video.videoHeight;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
       const scale = Math.max(cw / vw, ch / vh);
       const renderedW = vw * scale;
       const renderedH = vh * scale;
@@ -2231,7 +2227,6 @@
         setStatus("Camera API not supported on this browser.", "error", 0, false);
         return;
       }
-      // 640x480 provides crisp preview in 265x235 box without 720p USB/GPU lag
       navigator.mediaDevices.getUserMedia({
         video: { facingMode: useFrontCamera ? "user" : "environment", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
         audio: false
@@ -2464,7 +2459,7 @@
         ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = "● SSD MobileNet v1 Ready (Smooth Mode)";
+        loadingBox.innerText = "● SSD MobileNet v1 Ready (128-pt)";
         loadingBox.className = "bg-emerald-950/90 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } catch (err) {
@@ -2482,9 +2477,8 @@
     }
 
     async function runFastFaceScan() {
-      // Base pause gives browser UI thread breathing room so live <video> never stutters
-      const idleDelay = isMobileDevice() ? 750 : 520;
-      const activeDelay = isMobileDevice() ? 450 : 320;
+      const idleDelay = isMobileDevice() ? 700 : 480;
+      const activeDelay = isMobileDevice() ? 420 : 300;
 
       if (
         !isModelLoaded ||
@@ -2506,41 +2500,23 @@
       let nextDelay = idleDelay;
 
       try {
-        // Draw current video frame onto a lightweight 320px offscreen canvas
-        const targetW = 320;
-        const ratio = video.videoHeight / video.videoWidth;
-        const targetH = Math.max(180, Math.round(targetW * ratio));
-        if (scanCanvas.width !== targetW || scanCanvas.height !== targetH) {
-          scanCanvas.width = targetW;
-          scanCanvas.height = targetH;
-        }
-        scanCtx.drawImage(video, 0, 0, targetW, targetH);
+        // Single WebGL forward pass directly on 640x480 video (no blurry 320px CPU downscale, no double SSD run)
+        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.40 });
+        const fullDet = await faceapi.detectSingleFace(video, opts).withFaceLandmarks().withFaceDescriptor();
 
-        // STEP 1: Fast face-only check (skips heavy 128-pt math when nobody is in front)
-        const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.60 });
-        const quickDet = await faceapi.detectSingleFace(scanCanvas, opts);
-
-        if (!quickDet || !quickDet.box) {
+        if (!fullDet || !fullDet.detection || !fullDet.detection.box) {
           resetCandidateStreak();
           clearOverlayBox();
           updateLiveScanVisual("Scanning — No face", true);
           return;
         }
 
-        // Face is present — run full recognition immediately on next tick too
         nextDelay = activeDelay;
-        const box = quickDet.box;
+        const box = fullDet.detection.box;
 
         if (preparedTeachers.length === 0) {
-          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b", targetW, targetH);
+          drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b");
           updateLiveScanVisual("No 128-pt faces enrolled yet", true);
-          return;
-        }
-
-        // STEP 2: Full landmarks + 128-pt descriptor only when a face is detected
-        const fullDet = await faceapi.detectSingleFace(scanCanvas, opts).withFaceLandmarks().withFaceDescriptor();
-        if (!fullDet || !fullDet.descriptor) {
-          drawLiveFocusBox(box, "Focusing...", "#38bdf8", targetW, targetH);
           return;
         }
 
@@ -2584,16 +2560,16 @@
           if (candidateStreak.count >= REQUIRED_CONSECUTIVE_MATCHES) {
             const confirmedTeacher = best.teacher;
             resetCandidateStreak();
-            drawLiveFocusBox(fullDet.detection.box, `✓ ${confirmedTeacher.name}`, "#22c55e", targetW, targetH);
+            drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e");
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
-            drawLiveFocusBox(fullDet.detection.box, `Checking ${best.teacher.name}...`, "#facc15", targetW, targetH);
+            drawLiveFocusBox(box, `Checking ${best.teacher.name}...`, "#facc15");
             updateLiveScanVisual(`Verifying ${best.teacher.name} (${candidateStreak.count}/${REQUIRED_CONSECUTIVE_MATCHES})`, true);
           }
         } else {
           resetCandidateStreak();
-          drawLiveFocusBox(fullDet.detection.box, "Unrecognized", "#ef4444", targetW, targetH);
+          drawLiveFocusBox(box, "Unrecognized", "#ef4444");
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
