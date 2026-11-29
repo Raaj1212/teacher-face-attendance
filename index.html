@@ -637,11 +637,8 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Instant Hybrid Stage-1 (TinyFaceDetector) + Stage-2 (SSD MobileNet v1) Thresholds
+    // Instant Hybrid Stage-1 (TinyFaceDetector) + Stage-2 (SSD MobileNet v1 + Mobile Fallback) Thresholds
     const DESCRIPTOR_LENGTH = 128;
-    const MAX_MATCH_DISTANCE = 0.46;
-    const MEAN_MATCH_DISTANCE = 0.44;
-    const INSTANT_CONFIDENT_DISTANCE = 0.43;
     const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
     const MAX_STORED_SAMPLES_PER_TEACHER = 5;
     const AUTO_SYNC_INTERVAL_MS = 120000;
@@ -665,7 +662,7 @@
     const scoutCanvas = document.createElement("canvas");
     const scoutCtx = scoutCanvas.getContext("2d", { alpha: false });
 
-    // Stage 2 high-accuracy SSD canvas (416px -> triggers immediately on face entry)
+    // Stage 2 high-accuracy SSD canvas (416px on PC, 320px on Mobile)
     const ssdCanvas = document.createElement("canvas");
     const ssdCtx = ssdCanvas.getContext("2d", { alpha: false });
 
@@ -743,10 +740,10 @@
       document.querySelectorAll(".mobile-upload-btn").forEach(btn => {
         if (mobile) {
           btn.innerText = "📷 Mobile Camera";
-          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-cyan-700 hover:bg-cyan-600 text-white py-2 px-1.5 rounded-lg text-[10px] font-semibold";
         } else {
           btn.innerText = "📁 Upload";
-          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded text-[10px] font-semibold";
+          btn.className = "mobile-upload-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold";
         }
       });
 
@@ -962,7 +959,7 @@
 
       const baseW = img.naturalWidth || img.width;
       const baseH = img.naturalHeight || img.height;
-      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.30 });
       const angles = [0, 90, 270, 180];
 
       for (const angle of angles) {
@@ -990,7 +987,7 @@
       if (!sourceVideo || sourceVideo.readyState < 2 || !sourceVideo.videoWidth) {
         throw new Error("Webcam is not ready yet. Please wait 2 seconds.");
       }
-      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
+      const opts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 });
       const det = await faceapi.detectSingleFace(sourceVideo, opts).withFaceLandmarks(true).withFaceDescriptor();
       if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
         return null;
@@ -2495,8 +2492,8 @@
     }
 
     async function runInstantHybridScan() {
-      // Fast 150ms scout on PC (~12ms per check -> 30 FPS smooth video + instant detection)
-      const scoutDelay = isMobileDevice() ? 240 : 150;
+      const mobile = isMobileDevice();
+      const scoutDelay = mobile ? 240 : 150;
 
       if (
         !isModelLoaded ||
@@ -2527,11 +2524,10 @@
         }
         scoutCtx.drawImage(video, 0, 0, scoutW, scoutH);
 
-        const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
+        const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.42 });
         const tinyDet = await faceapi.detectSingleFace(scoutCanvas, tinyOpts);
 
         if (!tinyDet || !tinyDet.box) {
-          // Face left frame -> immediately reset cooldown so the next teacher is scanned instantly!
           resetHybridTrackers();
           clearOverlayBox();
           updateLiveScanVisual("Scanning — Ready", true);
@@ -2546,32 +2542,44 @@
         }
 
         const nowTs = Date.now();
-        // If in brief anti-stutter cooldown (e.g. unknown face standing still), track smoothly at 30 FPS
         if (nowTs < nextSsdAllowedAt) {
-          drawLiveFocusBox(tBox, "Scanning...", "#38bdf8", scoutW, scoutH);
+          drawLiveFocusBox(tBox, "Matching Face...", "#38bdf8", scoutW, scoutH);
           return;
         }
 
-        // ================= STAGE 2: IMMEDIATE SSD MOBILENET V1 (416px) =================
-        // Triggers immediately on the very first frame a face appears—no "Hold Still" delay!
-        const ssdW = 416;
-        const ssdH = Math.max(234, Math.round(ssdW * ratio));
+        // ================= STAGE 2: IMMEDIATE SSD MOBILENET V1 + MOBILE FALLBACK =================
+        const ssdW = mobile ? 320 : 416;
+        const ssdH = Math.max(180, Math.round(ssdW * ratio));
         if (ssdCanvas.width !== ssdW || ssdCanvas.height !== ssdH) {
           ssdCanvas.width = ssdW;
           ssdCanvas.height = ssdH;
         }
         ssdCtx.drawImage(video, 0, 0, ssdW, ssdH);
 
-        // Yield 1 paint frame so live video keeps flowing smoothly
         await yieldToPaint();
 
-        const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.42 });
-        const fullDet = await faceapi.detectSingleFace(ssdCanvas, ssdOpts).withFaceLandmarks(true).withFaceDescriptor();
+        const ssdMinConf = mobile ? 0.26 : 0.38;
+        const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: ssdMinConf });
+        let fullDet = await faceapi.detectSingleFace(ssdCanvas, ssdOpts).withFaceLandmarks(true).withFaceDescriptor();
+        let activeBox = fullDet && fullDet.detection ? fullDet.detection.box : null;
+        let activeW = ssdW;
+        let activeH = ssdH;
+
+        // Mobile Backlight Fallback: if SSD misses a backlit phone face that TinyFaceDetector already found,
+        // extract the 128-pt descriptor directly from scoutCanvas so phone NEVER gets stuck on "Scanning..."
+        if ((!fullDet || !fullDet.descriptor) && mobile) {
+          const tinyFull = await faceapi.detectSingleFace(scoutCanvas, tinyOpts).withFaceLandmarks(true).withFaceDescriptor();
+          if (tinyFull && tinyFull.descriptor) {
+            fullDet = tinyFull;
+            activeBox = tinyFull.detection ? tinyFull.detection.box : tBox;
+            activeW = scoutW;
+            activeH = scoutH;
+          }
+        }
 
         if (!fullDet || !fullDet.descriptor) {
-          // Fast motion blur or hand passing -> 450ms cooldown keeps video 100% lag-free
           nextSsdAllowedAt = Date.now() + 450;
-          drawLiveFocusBox(tBox, "Scanning...", "#38bdf8", scoutW, scoutH);
+          drawLiveFocusBox(tBox, "Adjust Light...", "#38bdf8", scoutW, scoutH);
           return;
         }
 
@@ -2595,10 +2603,15 @@
         const best = allScores[0] || null;
         const runnerUp = allScores[1] || null;
 
+        // Slightly more forgiving distance on mobile front-cameras (0.48) vs PC webcam (0.46)
+        const maxDistLimit = mobile ? 0.48 : 0.46;
+        const meanDistLimit = mobile ? 0.46 : 0.44;
+        const instantDistLimit = mobile ? 0.45 : 0.43;
+
         const passesThreshold =
           best &&
-          best.minDist <= MAX_MATCH_DISTANCE &&
-          best.meanDist <= MEAN_MATCH_DISTANCE;
+          best.minDist <= maxDistLimit &&
+          best.meanDist <= meanDistLimit;
 
         const hasSafeMargin =
           !runnerUp || (runnerUp.score - best.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
@@ -2612,25 +2625,23 @@
           }
           ssdConfirmStreak.lastSeenAt = checkTs;
 
-          // Clear match (<= 0.43) punches immediately on 1st pass; borderline (0.43-0.46) confirms once right away
-          const neededSsdPasses = best.minDist <= INSTANT_CONFIDENT_DISTANCE ? 1 : 2;
+          const neededSsdPasses = best.minDist <= instantDistLimit ? 1 : 2;
 
           if (ssdConfirmStreak.count >= neededSsdPasses) {
             const confirmedTeacher = best.teacher;
             resetHybridTrackers();
-            drawLiveFocusBox(fullDet.detection.box, `✓ ${confirmedTeacher.name}`, "#22c55e", ssdW, ssdH);
+            drawLiveFocusBox(activeBox, `✓ ${confirmedTeacher.name}`, "#22c55e", activeW, activeH);
             updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
             verifyLocationAndPunch(confirmedTeacher);
           } else {
             nextSsdAllowedAt = 0;
-            drawLiveFocusBox(fullDet.detection.box, `${best.teacher.name}...`, "#facc15", ssdW, ssdH);
+            drawLiveFocusBox(activeBox, `${best.teacher.name}...`, "#facc15", activeW, activeH);
             updateLiveScanVisual(`Verifying ${best.teacher.name}...`, true);
           }
         } else {
           ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
-          // 850ms cooldown prevents stutter if an unregistered person stands in front of camera
           nextSsdAllowedAt = Date.now() + 850;
-          drawLiveFocusBox(fullDet.detection.box, "Unrecognized", "#ef4444", ssdW, ssdH);
+          drawLiveFocusBox(activeBox, "Unrecognized", "#ef4444", activeW, activeH);
           updateLiveScanVisual("Unrecognized face", true);
           setStatus("Unrecognized face — scanning next...", "error", 1500, true);
         }
