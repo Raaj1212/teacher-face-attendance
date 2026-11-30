@@ -637,7 +637,7 @@
     const DEFAULT_TEMP_HOURS = 12;
     const DEFAULT_TEMP_MINUTES = 0;
 
-    // Instant Hybrid Stage-1 (TinyFaceDetector) + Stage-2 (SSD MobileNet v1 + Mobile Fallback) Thresholds
+    // Instant 1-Pass Recognition Thresholds (No Drop / Re-Scan Loop)
     const DESCRIPTOR_LENGTH = 128;
     const MIN_MARGIN_BETWEEN_TEACHERS = 0.05;
     const MAX_STORED_SAMPLES_PER_TEACHER = 5;
@@ -658,11 +658,11 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    // Stage 1 ultra-light scout canvas (224px -> ~12ms inference, zero video stutter)
+    // Stage 1 scout canvas (224px on PC, 256px single-pass on Mobile)
     const scoutCanvas = document.createElement("canvas");
     const scoutCtx = scoutCanvas.getContext("2d", { alpha: false });
 
-    // Stage 2 high-accuracy SSD canvas (416px on PC, 320px on Mobile)
+    // Stage 2 high-accuracy SSD canvas (416px on PC)
     const ssdCanvas = document.createElement("canvas");
     const ssdCtx = ssdCanvas.getContext("2d", { alpha: false });
 
@@ -690,9 +690,10 @@
     let availableVoices = [];
     let lastSpokenPunchKey = "";
 
-    // Instant SSD cooldown & borderline confirmation trackers
+    // Sticky verification state with 1-frame grace so brief flicker never drops an ongoing match
     let nextSsdAllowedAt = 0;
-    let ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+    let noFaceStreak = 0;
+    let ssdConfirmStreak = { deviceId: null, name: "", count: 0, missCount: 0, lastSeenAt: 0 };
 
     let capturedSlots = { front: null, left: null, right: null };
     let quickCapturedSlots = { front: null, left: null, right: null };
@@ -1076,7 +1077,8 @@
 
     function resetHybridTrackers() {
       nextSsdAllowedAt = 0;
-      ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
+      noFaceStreak = 0;
+      ssdConfirmStreak = { deviceId: null, name: "", count: 0, missCount: 0, lastSeenAt: 0 };
     }
 
     function clearOverlayBox() {
@@ -2255,7 +2257,7 @@
           }
         }
         setStatus("Instant Live Scan — face the camera.", "neutral", 0, false);
-        scheduleNextHybridScan(250);
+        scheduleNextHybridScan(200);
       })
       .catch(err => {
         if ((err.name === "NotReadableError" || err.name === "TrackStartError") && retryCount < 3) {
@@ -2470,7 +2472,7 @@
         ]);
 
         isModelLoaded = true;
-        loadingBox.innerText = "● Instant Hybrid AI Ready (Fast + Smooth)";
+        loadingBox.innerText = "● Instant Hybrid AI Ready (1-Pass Fast)";
         loadingBox.className = "bg-emerald-950/90 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] px-3 py-1 rounded-full mb-2.5 text-center shadow";
         startCamera();
       } catch (err) {
@@ -2491,9 +2493,79 @@
       return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     }
 
+    function scoreLiveDescriptor(liveDesc, maxDistLimit, meanDistLimit, instantDistLimit, box, canvasW, canvasH) {
+      const allScores = [];
+      for (let i = 0; i < preparedTeachers.length; i++) {
+        const t = preparedTeachers[i];
+        let minDist = 10;
+        for (let j = 0; j < t.descriptors.length; j++) {
+          const d = euclideanDistance(liveDesc, t.descriptors[j]);
+          if (d < minDist) minDist = d;
+        }
+        const meanDist = t.meanDescriptor ? euclideanDistance(liveDesc, t.meanDescriptor) : minDist;
+        const combinedDist = (minDist * 0.55) + (meanDist * 0.45);
+        allScores.push({ teacher: t, minDist, meanDist, score: combinedDist });
+      }
+
+      allScores.sort((a, b) => a.score - b.score);
+
+      const best = allScores[0] || null;
+      const runnerUp = allScores[1] || null;
+
+      const passesThreshold =
+        best &&
+        best.minDist <= maxDistLimit &&
+        best.meanDist <= meanDistLimit;
+
+      const hasSafeMargin =
+        !runnerUp || (runnerUp.score - best.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
+
+      if (passesThreshold && hasSafeMargin) {
+        const checkTs = Date.now();
+        if (ssdConfirmStreak.deviceId === best.teacher.deviceId && (checkTs - ssdConfirmStreak.lastSeenAt) <= 3000) {
+          ssdConfirmStreak.count += 1;
+        } else {
+          ssdConfirmStreak = { deviceId: best.teacher.deviceId, name: best.teacher.name, count: 1, missCount: 0, lastSeenAt: checkTs };
+        }
+        ssdConfirmStreak.missCount = 0;
+        ssdConfirmStreak.lastSeenAt = checkTs;
+
+        // Punch immediately on 1st pass for clear matches (<= 0.45), or 2nd pass for borderline
+        const neededPasses = best.minDist <= instantDistLimit ? 1 : 2;
+        if (ssdConfirmStreak.count >= neededPasses) {
+          const confirmedTeacher = best.teacher;
+          resetHybridTrackers();
+          drawLiveFocusBox(box, `✓ ${confirmedTeacher.name}`, "#22c55e", canvasW, canvasH);
+          updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
+          verifyLocationAndPunch(confirmedTeacher);
+          return "PUNCHED";
+        } else {
+          nextSsdAllowedAt = 0;
+          drawLiveFocusBox(box, `Verifying ${best.teacher.name}...`, "#facc15", canvasW, canvasH);
+          updateLiveScanVisual(`Verifying ${best.teacher.name}...`, true);
+          return "VERIFYING";
+        }
+      }
+
+      // 1-frame grace if we were already verifying a borderline match so slight blur doesn't drop it
+      if (ssdConfirmStreak.deviceId && ssdConfirmStreak.missCount < 1 && (Date.now() - ssdConfirmStreak.lastSeenAt) <= 2000) {
+        ssdConfirmStreak.missCount += 1;
+        nextSsdAllowedAt = 0;
+        drawLiveFocusBox(box, `Verifying ${ssdConfirmStreak.name}...`, "#facc15", canvasW, canvasH);
+        return "VERIFYING";
+      }
+
+      ssdConfirmStreak = { deviceId: null, name: "", count: 0, missCount: 0, lastSeenAt: 0 };
+      nextSsdAllowedAt = Date.now() + 650;
+      drawLiveFocusBox(box, "Unrecognized", "#ef4444", canvasW, canvasH);
+      updateLiveScanVisual("Unrecognized face", true);
+      setStatus("Unrecognized face — scanning next...", "error", 1200, true);
+      return "UNRECOGNIZED";
+    }
+
     async function runInstantHybridScan() {
       const mobile = isMobileDevice();
-      const scoutDelay = mobile ? 240 : 150;
+      const scoutDelay = mobile ? 200 : 140;
 
       if (
         !isModelLoaded ||
@@ -2512,11 +2584,50 @@
       }
 
       isScanBusy = true;
+      let nextDelay = scoutDelay;
 
       try {
-        // ================= STAGE 1: ULTRA-LIGHT TINY FACE SCOUT (224px) =================
-        const scoutW = 224;
         const ratio = video.videoHeight / video.videoWidth;
+
+        // ==================== MOBILE FAST SINGLE-PASS PATH ====================
+        if (mobile) {
+          const mW = 256;
+          const mH = Math.max(144, Math.round(mW * ratio));
+          if (scoutCanvas.width !== mW || scoutCanvas.height !== mH) {
+            scoutCanvas.width = mW;
+            scoutCanvas.height = mH;
+          }
+          scoutCtx.drawImage(video, 0, 0, mW, mH);
+
+          const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 256, scoreThreshold: 0.40 });
+          const fullDet = await faceapi.detectSingleFace(scoutCanvas, tinyOpts).withFaceLandmarks(true).withFaceDescriptor();
+
+          if (!fullDet || !fullDet.descriptor) {
+            noFaceStreak += 1;
+            if (noFaceStreak >= 2) {
+              resetHybridTrackers();
+              clearOverlayBox();
+              updateLiveScanVisual("Scanning — Ready", true);
+            }
+            return;
+          }
+          noFaceStreak = 0;
+          const box = fullDet.detection.box;
+
+          if (preparedTeachers.length === 0) {
+            drawLiveFocusBox(box, "Enroll Face First (123)", "#f59e0b", mW, mH);
+            updateLiveScanVisual("No 128-pt faces enrolled yet", true);
+            return;
+          }
+
+          const outcome = scoreLiveDescriptor(fullDet.descriptor, 0.48, 0.46, 0.45, box, mW, mH);
+          if (outcome === "VERIFYING") nextDelay = 110;
+          return;
+        }
+
+        // ==================== DESKTOP PC 2-STAGE HYBRID PATH ====================
+        // Stage 1: Ultra-light TinyFaceDetector scout (224px -> ~12ms, 30 FPS smooth video)
+        const scoutW = 224;
         const scoutH = Math.max(126, Math.round(scoutW * ratio));
         if (scoutCanvas.width !== scoutW || scoutCanvas.height !== scoutH) {
           scoutCanvas.width = scoutW;
@@ -2528,11 +2639,15 @@
         const tinyDet = await faceapi.detectSingleFace(scoutCanvas, tinyOpts);
 
         if (!tinyDet || !tinyDet.box) {
-          resetHybridTrackers();
-          clearOverlayBox();
-          updateLiveScanVisual("Scanning — Ready", true);
+          noFaceStreak += 1;
+          if (noFaceStreak >= 2) {
+            resetHybridTrackers();
+            clearOverlayBox();
+            updateLiveScanVisual("Scanning — Ready", true);
+          }
           return;
         }
+        noFaceStreak = 0;
 
         const tBox = tinyDet.box;
         if (preparedTeachers.length === 0) {
@@ -2543,13 +2658,13 @@
 
         const nowTs = Date.now();
         if (nowTs < nextSsdAllowedAt) {
-          drawLiveFocusBox(tBox, "Matching Face...", "#38bdf8", scoutW, scoutH);
+          drawLiveFocusBox(tBox, "Unrecognized", "#ef4444", scoutW, scoutH);
           return;
         }
 
-        // ================= STAGE 2: IMMEDIATE SSD MOBILENET V1 + MOBILE FALLBACK =================
-        const ssdW = mobile ? 320 : 416;
-        const ssdH = Math.max(180, Math.round(ssdW * ratio));
+        // Stage 2: High-accuracy SSD MobileNet v1 (416px)
+        const ssdW = 416;
+        const ssdH = Math.max(234, Math.round(ssdW * ratio));
         if (ssdCanvas.width !== ssdW || ssdCanvas.height !== ssdH) {
           ssdCanvas.width = ssdW;
           ssdCanvas.height = ssdH;
@@ -2558,97 +2673,27 @@
 
         await yieldToPaint();
 
-        const ssdMinConf = mobile ? 0.26 : 0.38;
-        const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: ssdMinConf });
-        let fullDet = await faceapi.detectSingleFace(ssdCanvas, ssdOpts).withFaceLandmarks(true).withFaceDescriptor();
-        let activeBox = fullDet && fullDet.detection ? fullDet.detection.box : null;
-        let activeW = ssdW;
-        let activeH = ssdH;
-
-        // Mobile Backlight Fallback: if SSD misses a backlit phone face that TinyFaceDetector already found,
-        // extract the 128-pt descriptor directly from scoutCanvas so phone NEVER gets stuck on "Scanning..."
-        if ((!fullDet || !fullDet.descriptor) && mobile) {
-          const tinyFull = await faceapi.detectSingleFace(scoutCanvas, tinyOpts).withFaceLandmarks(true).withFaceDescriptor();
-          if (tinyFull && tinyFull.descriptor) {
-            fullDet = tinyFull;
-            activeBox = tinyFull.detection ? tinyFull.detection.box : tBox;
-            activeW = scoutW;
-            activeH = scoutH;
-          }
-        }
+        const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.38 });
+        const fullDet = await faceapi.detectSingleFace(ssdCanvas, ssdOpts).withFaceLandmarks(true).withFaceDescriptor();
 
         if (!fullDet || !fullDet.descriptor) {
-          nextSsdAllowedAt = Date.now() + 450;
-          drawLiveFocusBox(tBox, "Adjust Light...", "#38bdf8", scoutW, scoutH);
+          if (ssdConfirmStreak.deviceId && ssdConfirmStreak.missCount < 1) {
+            ssdConfirmStreak.missCount += 1;
+            drawLiveFocusBox(tBox, `Verifying ${ssdConfirmStreak.name}...`, "#facc15", scoutW, scoutH);
+            nextDelay = 100;
+          } else {
+            nextSsdAllowedAt = Date.now() + 350;
+            drawLiveFocusBox(tBox, "Scanning...", "#38bdf8", scoutW, scoutH);
+          }
           return;
         }
 
-        const liveDesc = fullDet.descriptor;
-        const allScores = [];
-
-        for (let i = 0; i < preparedTeachers.length; i++) {
-          const t = preparedTeachers[i];
-          let minDist = 10;
-          for (let j = 0; j < t.descriptors.length; j++) {
-            const d = euclideanDistance(liveDesc, t.descriptors[j]);
-            if (d < minDist) minDist = d;
-          }
-          const meanDist = t.meanDescriptor ? euclideanDistance(liveDesc, t.meanDescriptor) : minDist;
-          const combinedDist = (minDist * 0.55) + (meanDist * 0.45);
-          allScores.push({ teacher: t, minDist, meanDist, score: combinedDist });
-        }
-
-        allScores.sort((a, b) => a.score - b.score);
-
-        const best = allScores[0] || null;
-        const runnerUp = allScores[1] || null;
-
-        // Slightly more forgiving distance on mobile front-cameras (0.48) vs PC webcam (0.46)
-        const maxDistLimit = mobile ? 0.48 : 0.46;
-        const meanDistLimit = mobile ? 0.46 : 0.44;
-        const instantDistLimit = mobile ? 0.45 : 0.43;
-
-        const passesThreshold =
-          best &&
-          best.minDist <= maxDistLimit &&
-          best.meanDist <= meanDistLimit;
-
-        const hasSafeMargin =
-          !runnerUp || (runnerUp.score - best.score) >= MIN_MARGIN_BETWEEN_TEACHERS;
-
-        if (passesThreshold && hasSafeMargin) {
-          const checkTs = Date.now();
-          if (ssdConfirmStreak.deviceId === best.teacher.deviceId && (checkTs - ssdConfirmStreak.lastSeenAt) <= 2200) {
-            ssdConfirmStreak.count += 1;
-          } else {
-            ssdConfirmStreak = { deviceId: best.teacher.deviceId, count: 1, lastSeenAt: checkTs };
-          }
-          ssdConfirmStreak.lastSeenAt = checkTs;
-
-          const neededSsdPasses = best.minDist <= instantDistLimit ? 1 : 2;
-
-          if (ssdConfirmStreak.count >= neededSsdPasses) {
-            const confirmedTeacher = best.teacher;
-            resetHybridTrackers();
-            drawLiveFocusBox(activeBox, `✓ ${confirmedTeacher.name}`, "#22c55e", activeW, activeH);
-            updateLiveScanVisual(`Matched: ${confirmedTeacher.name}`, true);
-            verifyLocationAndPunch(confirmedTeacher);
-          } else {
-            nextSsdAllowedAt = 0;
-            drawLiveFocusBox(activeBox, `${best.teacher.name}...`, "#facc15", activeW, activeH);
-            updateLiveScanVisual(`Verifying ${best.teacher.name}...`, true);
-          }
-        } else {
-          ssdConfirmStreak = { deviceId: null, count: 0, lastSeenAt: 0 };
-          nextSsdAllowedAt = Date.now() + 850;
-          drawLiveFocusBox(activeBox, "Unrecognized", "#ef4444", activeW, activeH);
-          updateLiveScanVisual("Unrecognized face", true);
-          setStatus("Unrecognized face — scanning next...", "error", 1500, true);
-        }
+        const outcome = scoreLiveDescriptor(fullDet.descriptor, 0.47, 0.45, 0.45, fullDet.detection.box, ssdW, ssdH);
+        if (outcome === "VERIFYING") nextDelay = 100;
       } catch (e) {
       } finally {
         isScanBusy = false;
-        scheduleNextHybridScan(scoutDelay);
+        scheduleNextHybridScan(nextDelay);
       }
     }
 
@@ -2690,6 +2735,7 @@
 
       if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
 
+      setStatus(`📍 Checking GPS for <b>${escapeHtml(teacher.name)}</b>...`, "neutral", 0, true);
       try {
         const coords = await getFastCoordinates();
         if (isCurrentDeviceGpsBypassed()) { sendAttendanceRealTime(teacher); return; }
