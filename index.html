@@ -756,7 +756,6 @@
         try {
           const res = await fetch(WEB_APP_URL, {
             method: "POST",
-            keepalive: true,
             body: JSON.stringify(q[i])
           });
           const data = await res.json();
@@ -889,7 +888,6 @@
 
       const res = await fetch(WEB_APP_URL, {
         method: "POST",
-        keepalive: true,
         body: JSON.stringify({
           action: "enrollFace",
           userId: teacherId,
@@ -981,7 +979,7 @@
     }
     // =========================================================================
 
-    // ==================== ZERO-AI PHOTO COMPRESSION & SNAPSHOT ====================
+    // ==================== ZERO-AI PHOTO COMPRESSION & SNAPSHOT (<= 32 KB PER PHOTO) ====================
     async function compressMobilePhotoToBase64(file) {
       let source = null;
       let objectUrl = null;
@@ -1007,16 +1005,19 @@
       }
 
       try {
-        const maxDim = 360;
+        const maxDim = 320;
         const scale = Math.min(1, maxDim / Math.max(origW, origH));
         const c = document.createElement("canvas");
         c.width = Math.max(120, Math.round(origW * scale));
         c.height = Math.max(120, Math.round(origH * scale));
         c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
 
-        let dataUrl = c.toDataURL("image/jpeg", 0.72);
-        if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.55);
-        if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.42);
+        let quality = 0.70;
+        let dataUrl = c.toDataURL("image/jpeg", quality);
+        while (dataUrl.length > 32000 && quality > 0.25) {
+          quality -= 0.10;
+          dataUrl = c.toDataURL("image/jpeg", quality);
+        }
         return dataUrl;
       } finally {
         if (source && typeof source.close === "function") source.close();
@@ -1027,14 +1028,18 @@
     function captureVideoFrameAsBase64(sourceVideo) {
       const vw = sourceVideo.videoWidth || 640;
       const vh = sourceVideo.videoHeight || 480;
-      const maxDim = 360;
+      const maxDim = 320;
       const scale = Math.min(1, maxDim / Math.max(vw, vh));
       const c = document.createElement("canvas");
       c.width = Math.max(120, Math.round(vw * scale));
       c.height = Math.max(120, Math.round(vh * scale));
       c.getContext("2d").drawImage(sourceVideo, 0, 0, c.width, c.height);
-      let dataUrl = c.toDataURL("image/jpeg", 0.72);
-      if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.55);
+      let quality = 0.70;
+      let dataUrl = c.toDataURL("image/jpeg", quality);
+      while (dataUrl.length > 32000 && quality > 0.25) {
+        quality -= 0.10;
+        dataUrl = c.toDataURL("image/jpeg", quality);
+      }
       return dataUrl;
     }
 
@@ -1135,7 +1140,6 @@
 
           const saveRes = await fetch(WEB_APP_URL, {
             method: "POST",
-            keepalive: true,
             body: JSON.stringify({
               action: "enrollFace",
               userId: item.deviceId,
@@ -1505,7 +1509,6 @@
         try {
           const res = await fetch(WEB_APP_URL, {
             method: "POST",
-            keepalive: true,
             body: JSON.stringify({
               action: "uploadPendingFace",
               userId: teacherId,
@@ -1533,7 +1536,6 @@
       try {
         const res = await fetch(WEB_APP_URL, {
           method: "POST",
-          keepalive: true,
           body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
         });
         const data = await res.json();
@@ -1542,7 +1544,6 @@
           if (imgs.every(im => typeof im === "string" && im.startsWith("data:image/"))) {
             await fetch(WEB_APP_URL, {
               method: "POST",
-              keepalive: true,
               body: JSON.stringify({
                 action: "uploadPendingFace",
                 userId: teacherId,
@@ -1869,7 +1870,7 @@
       const durationMs = getConfiguredTempDurationMs();
       if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Generating & saving PIN in Sheet..."; }
       if (expEl) expEl.innerText = "Saving to Sheet...";
-      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "regenerateTempPin" }) })
+      fetch(WEB_APP_URL, { method: "POST", body: JSON.stringify({ action: "regenerateTempPin" }) })
         .then(res => res.json())
         .then(data => {
           if (data && data.status === "SUCCESS") {
@@ -1899,7 +1900,6 @@
       if (msgEl) { msgEl.className = "text-[11px] text-center text-sky-300 mt-1.5"; msgEl.innerText = "Verifying PIN..."; }
       fetch(WEB_APP_URL, {
         method: "POST",
-        keepalive: true,
         body: JSON.stringify({ action: "verifyTempPin", pin: cleanPin, deviceToken: getDeviceToken(), userAgent: navigator.userAgent || "" })
       })
       .then(res => res.json())
@@ -2189,7 +2189,7 @@
       if (token === getDeviceToken()) localStorage.setItem("bps_device_mode", "personal");
       updateModeLabels();
       renderUniversalDevicesList();
-      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "deleteUniversalDevice", deviceToken: token }) }).catch(() => {});
+      fetch(WEB_APP_URL, { method: "POST", body: JSON.stringify({ action: "deleteUniversalDevice", deviceToken: token }) }).catch(() => {});
     }
 
     function renderUniversalDevicesList() {
@@ -2235,7 +2235,7 @@
       saveUniversalDevicesMap(map);
       updateModeLabels();
       renderUniversalDevicesList();
-      fetch(WEB_APP_URL, { method: "POST", keepalive: true, body: JSON.stringify({ action: "toggleUniversalGps", deviceToken: token, requireGps: Boolean(requireGps) }) }).catch(() => {});
+      fetch(WEB_APP_URL, { method: "POST", body: JSON.stringify({ action: "toggleUniversalGps", deviceToken: token, requireGps: Boolean(requireGps) }) }).catch(() => {});
     }
 
     function updateModeLabels() {
@@ -2511,7 +2511,6 @@
       const token = getDeviceToken();
       fetch(WEB_APP_URL, {
         method: "POST",
-        keepalive: true,
         body: JSON.stringify({ action: "registerUniversal", pin: pin, deviceToken: token, label: label || "Universal Kiosk", requireGps: false })
       })
       .then(res => res.json())
@@ -2543,7 +2542,6 @@
         try {
           const res = await fetch(WEB_APP_URL, {
             method: "POST",
-            keepalive: true,
             body: JSON.stringify({
               action: "uploadPendingFace",
               userId: teacherId,
@@ -2571,7 +2569,6 @@
       try {
         const res = await fetch(WEB_APP_URL, {
           method: "POST",
-          keepalive: true,
           body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
         });
         const data = await res.json();
@@ -2580,7 +2577,6 @@
           if (imgs.every(im => typeof im === "string" && im.startsWith("data:image/"))) {
             await fetch(WEB_APP_URL, {
               method: "POST",
-              keepalive: true,
               body: JSON.stringify({
                 action: "uploadPendingFace",
                 userId: teacherId,
@@ -2928,7 +2924,6 @@
 
       fetch(WEB_APP_URL, {
         method: "POST",
-        keepalive: true,
         body: JSON.stringify(payload)
       })
       .then(res => res.json())
