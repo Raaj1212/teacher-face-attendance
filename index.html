@@ -195,9 +195,14 @@
       <p id="policy-badge" class="text-[10px] font-semibold text-amber-300 bg-amber-950/60 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
         Mode: Syncing...
       </p>
-      <p id="temp-countdown-clock" class="hidden text-[10px] font-mono font-bold text-emerald-300 bg-emerald-950/85 border border-emerald-500/50 rounded-full px-2.5 py-0.5">
-        ⏳ 00:00:00
-      </p>
+      <div class="flex items-center gap-1.5">
+        <p id="offline-queue-badge" class="hidden text-[10px] font-semibold text-orange-200 bg-orange-950/85 border border-orange-500/50 rounded-full px-2.5 py-0.5">
+          Offline: 0
+        </p>
+        <p id="temp-countdown-clock" class="hidden text-[10px] font-mono font-bold text-emerald-300 bg-emerald-950/85 border border-emerald-500/50 rounded-full px-2.5 py-0.5">
+          ⏳ 00:00:00
+        </p>
+      </div>
     </div>
   </header>
 
@@ -282,7 +287,7 @@
             >
               ☁️ Sync Sheet
             </button>
-            <!-- Smart Desktop Button: Appears ONLY when Mobile Photos are pending -->
+            <!-- Smart Desktop Button: Appears ONLY when Mobile Photos need 128-pt processing -->
             <button
               id="btn-process-mobile-photos"
               type="button"
@@ -344,7 +349,7 @@
   <div id="teacher-enroll-modal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-cyan-500/60 w-full max-w-md p-5 rounded-3xl shadow-2xl overflow-y-auto max-h-[92vh]">
       <div class="flex justify-between items-center mb-3 border-b border-slate-800 pb-2.5">
-        <h2 class="text-base font-extrabold text-cyan-300">📸 Teacher Face Enrollment</h2>
+        <h2 class="text-base font-extrabold text-cyan-300">📸 Teacher Face Enrollment (Dual 128+512)</h2>
         <button onclick="closeTeacherEnrollModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold text-sm flex items-center justify-center">✕</button>
       </div>
 
@@ -387,7 +392,7 @@
         </button>
       </div>
 
-      <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Or Full 3-Photo Reset (Front + Left + Right):</div>
+      <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Or Full 3-Photo Upload (128-pt Mobile + 512-pt PC):</div>
 
       <input id="quick-file-front" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('front', this)">
       <input id="quick-file-left" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleQuickPhotoAttach('left', this)">
@@ -451,10 +456,10 @@
       <!-- Pending Mobile Photos Processor inside Admin -->
       <div id="admin-pending-box" class="hidden mb-4 bg-fuchsia-950/40 p-3.5 rounded-2xl border border-fuchsia-500/60">
         <div class="flex items-center justify-between gap-2 mb-1">
-          <h3 class="text-sm font-semibold text-fuchsia-300">Mobile Uploaded Photos Pending</h3>
+          <h3 class="text-sm font-semibold text-fuchsia-300">Mobile Uploaded Photos Pending (128-pt)</h3>
           <span id="admin-pending-count-badge" class="text-xs font-bold bg-fuchsia-700 text-white px-2.5 py-0.5 rounded-full">0</span>
         </div>
-        <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो को इस कंप्यूटर पर प्रोसेस करके सेव करें।</p>
+        <p class="text-[11px] text-slate-300 mb-2">मोबाइल से अपलोड हुई फ़ोटो से 128-pt बनाएँ (जब तक 512-pt भी न बने, पेंडिंग फ़ोटो सुरक्षित रहेगी)।</p>
         <button type="button" onclick="processPendingMobilePhotos()" class="w-full bg-gradient-to-r from-fuchsia-600 to-pink-600 hover:from-fuchsia-500 hover:to-pink-500 text-white py-2 rounded-xl text-xs font-bold shadow">
           ⚡ Process All Mobile Photos Now
         </button>
@@ -559,7 +564,7 @@
 
       <!-- Face Enrollment inside Admin -->
       <div class="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700">
-        <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face</h3>
+        <h3 class="text-sm font-semibold text-sky-400 mb-1">Enroll Teacher Face (Dual 128+512)</h3>
         <label class="block text-xs font-medium text-slate-300 mb-1">Select Teacher:</label>
         <select id="enroll-teacher-select" onchange="resetCapturedSamples()" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white mb-3">
           <option value="">-- Loading teachers --</option>
@@ -644,6 +649,7 @@
     const AUTO_SYNC_INTERVAL_MS = 120000;
     const STATUS_RESET_AFTER_MS = 3000;
     const GLOBAL_POST_PUNCH_PAUSE_MS = 2500;
+    const OFFLINE_QUEUE_KEY = "bps_web_offline_queue";
 
     const video = document.getElementById("webcam");
     const quickEnrollVideo = document.getElementById("quick-enroll-video");
@@ -658,18 +664,17 @@
     const loadingBox = document.getElementById("loading-box");
     const statusCard = document.getElementById("status-card");
 
-    // Stage 1 scout canvas (224px on PC, 256px single-pass on Mobile)
     const scoutCanvas = document.createElement("canvas");
     const scoutCtx = scoutCanvas.getContext("2d", { alpha: false });
-
-    // Stage 2 high-accuracy SSD canvas (416px on PC)
     const ssdCanvas = document.createElement("canvas");
     const ssdCtx = ssdCanvas.getContext("2d", { alpha: false });
 
     let isModelLoaded = false;
     let isModelLoading = false;
     let isProcessingPending = false;
+    let isOfflineFlushing = false;
     let pendingMobileCount = 0;
+    let pendingPcCount = 0;
     let registeredTeachers = [];
     let preparedTeachers = [];
     let schoolLat = 26.5804989;
@@ -690,13 +695,14 @@
     let availableVoices = [];
     let lastSpokenPunchKey = "";
 
-    // Sticky verification state with 1-frame grace so brief flicker never drops an ongoing match
     let nextSsdAllowedAt = 0;
     let noFaceStreak = 0;
     let ssdConfirmStreak = { deviceId: null, name: "", count: 0, missCount: 0, lastSeenAt: 0 };
 
     let capturedSlots = { front: null, left: null, right: null };
+    let capturedImages = { front: null, left: null, right: null };
     let quickCapturedSlots = { front: null, left: null, right: null };
+    let quickCapturedImages = { front: null, left: null, right: null };
     let cachedCoords = null;
     let cachedCoordsTime = 0;
 
@@ -704,6 +710,75 @@
       return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "") ||
         (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && window.innerWidth <= 900);
     }
+
+    // ==================== WEB / MOBILE OFFLINE PUNCH QUEUE ====================
+    function getOfflineQueue() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+
+    function saveOfflineQueue(arr) {
+      try { localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(arr)); } catch (e) {}
+      updateOfflineQueueBadge();
+    }
+
+    function enqueueOfflinePunch(payload) {
+      const q = getOfflineQueue();
+      q.push(payload);
+      saveOfflineQueue(q);
+    }
+
+    function updateOfflineQueueBadge() {
+      const badge = document.getElementById("offline-queue-badge");
+      if (!badge) return;
+      const len = getOfflineQueue().length;
+      badge.classList.toggle("hidden", len === 0);
+      if (len > 0) badge.innerText = `Offline: ${len}`;
+    }
+
+    async function flushOfflineQueue() {
+      if (isOfflineFlushing) return;
+      const q = getOfflineQueue();
+      if (q.length === 0) return;
+
+      isOfflineFlushing = true;
+      const remaining = [];
+      let syncedCount = 0;
+      let stopSending = false;
+
+      for (let i = 0; i < q.length; i++) {
+        if (stopSending) {
+          remaining.push(q[i]);
+          continue;
+        }
+        try {
+          const res = await fetch(WEB_APP_URL, {
+            method: "POST",
+            keepalive: true,
+            body: JSON.stringify(q[i])
+          });
+          const data = await res.json();
+          if (data && data.status === "SUCCESS") {
+            syncedCount++;
+          } else {
+            remaining.push(q[i]);
+          }
+        } catch (e) {
+          stopSending = true;
+          remaining.push(q[i]);
+        }
+      }
+
+      saveOfflineQueue(remaining);
+      isOfflineFlushing = false;
+
+      if (syncedCount > 0) {
+        setStatus(`✓ Synced ${syncedCount} offline punch(es) with original punch time!`, "success", 3000, false);
+      }
+    }
+    // =========================================================================
 
     function updatePendingMobileUi() {
       const btn = document.getElementById("btn-process-mobile-photos");
@@ -761,18 +836,18 @@
 
       if (quickHint) {
         quickHint.innerHTML = mobile
-          ? "<b>1-Click Kiosk Sample</b> से मौजूदा रोशनी की 1 फ़ोटो सीधे जोड़ें, या नीचे <b>Front, Left, Right</b> तीन फ़ोटो अपलोड करें।"
-          : "टीचर चुनें: अगर ऑफ़िस में 3 फ़ोटो पहले से सेव हैं तो ऊपर <b>➕ Add Live Kiosk Light Sample</b> दबाएँ, या नीचे 3 नई फ़ोटो सेव करें।";
+          ? "<b>Front, Left, Right</b> तीन फ़ोटो लेकर अपलोड करें—इन एक ही फ़ोटो से <b>128-pt (मोबाइल)</b> और <b>512-pt (Python PC)</b> दोनों बनेंगे।"
+          : "टीचर चुनें और 3 फ़ोटो लें—डेस्कटॉप से सेव करने पर <b>128-pt</b> तुरंत सेव होगा और Python PC के लिए <b>512-pt क्यू</b> में भी जुड़ जाएगा।";
       }
       if (quickSaveBtn) {
         quickSaveBtn.innerText = mobile
-          ? "Upload All 3 Photos to Computer Queue"
-          : "Save All 3 Photos (Front + Left + Right)";
+          ? "Upload All 3 Photos to Pending Queue (128+512)"
+          : "Save All 3 Photos (128-pt + Queue 512-pt)";
       }
       if (adminSaveBtn) {
         adminSaveBtn.innerText = mobile
-          ? "Upload All 3 Photos to Computer Queue"
-          : "Save All 3 Photos (Front + Left + Right)";
+          ? "Upload All 3 Photos to Pending Queue (128+512)"
+          : "Save All 3 Photos (128-pt + Queue 512-pt)";
       }
       updatePendingMobileUi();
       updateExistingSampleCounts();
@@ -856,12 +931,12 @@
       setStatusFn("Capturing live kiosk lighting sample...", "neutral");
       try {
         const videoEl = isQuick ? quickEnrollVideo : adminEnrollVideo;
-        const descriptor = await extractFaceApiDescriptorFromLiveVideo(videoEl);
-        if (!descriptor) {
+        const cap = await extractFaceApiDescriptorFromLiveVideo(videoEl);
+        if (!cap) {
           setStatusFn("चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।", "error");
           return;
         }
-        await appendSingleDescriptorAndSave(teacherId, descriptor, setStatusFn);
+        await appendSingleDescriptorAndSave(teacherId, cap.descriptor, setStatusFn);
       } catch (err) {
         setStatusFn("Error: " + err.message, "error");
       }
@@ -906,7 +981,7 @@
     }
     // =========================================================================
 
-    // ==================== MOBILE ZERO-AI COMPRESSION ====================
+    // ==================== ZERO-AI PHOTO COMPRESSION & SNAPSHOT ====================
     async function compressMobilePhotoToBase64(file) {
       let source = null;
       let objectUrl = null;
@@ -947,6 +1022,20 @@
         if (source && typeof source.close === "function") source.close();
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       }
+    }
+
+    function captureVideoFrameAsBase64(sourceVideo) {
+      const vw = sourceVideo.videoWidth || 640;
+      const vh = sourceVideo.videoHeight || 480;
+      const maxDim = 360;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const c = document.createElement("canvas");
+      c.width = Math.max(120, Math.round(vw * scale));
+      c.height = Math.max(120, Math.round(vh * scale));
+      c.getContext("2d").drawImage(sourceVideo, 0, 0, c.width, c.height);
+      let dataUrl = c.toDataURL("image/jpeg", 0.72);
+      if (dataUrl.length > 44000) dataUrl = c.toDataURL("image/jpeg", 0.55);
+      return dataUrl;
     }
 
     // ==================== SSD MOBILENET V1 + TINY LANDMARK EXTRACTORS ====================
@@ -993,9 +1082,13 @@
       if (!det || !det.descriptor || det.descriptor.length !== DESCRIPTOR_LENGTH) {
         return null;
       }
-      return Array.from(det.descriptor);
+      return {
+        descriptor: Array.from(det.descriptor),
+        imageDataUrl: captureVideoFrameAsBase64(sourceVideo)
+      };
     }
 
+    // Only processes rows whose 128-pt status is still PENDING; row remains in Sheet until Python 512-pt is also DONE
     async function processPendingMobilePhotos() {
       if (isMobileDevice()) {
         alert("कृपया यह बटन कंप्यूटर पर दबाएँ।");
@@ -1013,12 +1106,13 @@
       try {
         const res = await fetch(WEB_APP_URL + "?action=getPendingFaces&_t=" + Date.now(), { cache: "no-store" });
         const data = await res.json();
-        const items = (data && data.status === "SUCCESS" && Array.isArray(data.pending)) ? data.pending : [];
+        const rawPending = (data && data.status === "SUCCESS" && Array.isArray(data.pending)) ? data.pending : [];
+        const items = rawPending.filter(it => String(it.status128 || "PENDING").toUpperCase() !== "DONE");
 
         if (items.length === 0) {
           pendingMobileCount = 0;
           updatePendingMobileUi();
-          setStatus("No pending mobile photos found.", "success", 2500, true);
+          setStatus("No pending 128-pt mobile photos found.", "success", 2500, true);
           return;
         }
 
@@ -1028,7 +1122,7 @@
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
           const label = item.name || ("ID " + item.deviceId);
-          setStatus(`⏳ Processing (${i + 1}/${items.length}): <b>${escapeHtml(label)}</b>...`, "warn", 0, true);
+          setStatus(`⏳ Processing 128-pt (${i + 1}/${items.length}): <b>${escapeHtml(label)}</b>...`, "warn", 0, true);
 
           const eFront = await extractFaceApiDescriptorFromDataUrl(item.frontImg);
           const eLeft = await extractFaceApiDescriptorFromDataUrl(item.leftImg);
@@ -1057,13 +1151,17 @@
         }
 
         await fetchConfigAndTeachers(false);
+        const pcNote = pendingPcCount > 0
+          ? ` (Pending Sheet में फ़ोटो अभी सुरक्षित हैं जब तक Python PC भी ${pendingPcCount} का 512-pt न बना ले)`
+          : " (128-pt और 512-pt दोनों पूरे!)";
+
         if (failedNames.length > 0) {
-          const msg = `Processed ${successCount} teacher(s). Failed (unclear photo): ${failedNames.join(", ")}`;
+          const msg = `Processed ${successCount} teacher(s). Failed (unclear photo): ${failedNames.join(", ")}${pcNote}`;
           setStatus(msg, "warn", 6000, true);
           alert(msg);
         } else {
-          const msg = `✓ All ${successCount} mobile teacher photo(s) processed & saved!`;
-          setStatus(msg, "success", 4000, true);
+          const msg = `✓ All ${successCount} mobile teacher photo(s) 128-pt saved!${pcNote}`;
+          setStatus(msg, "success", 4500, true);
           alert(msg);
         }
       } catch (err) {
@@ -1221,7 +1319,10 @@
         let html = '<option value="">-- Select Teacher --</option>';
         registeredTeachers.forEach(t => {
           const count = parseDescriptorsList(t.faceDescriptor).length;
-          const badge = count > 0 ? ` [${count} Sample${count > 1 ? "s" : ""}]` : " [Re-Enroll Needed]";
+          const has512 = Boolean(t.pcFaceDescriptor && String(t.pcFaceDescriptor).trim().length > 10);
+          const badge = count > 0
+            ? ` [128:${count}${has512 ? " + PC:✓" : ""}]`
+            : (has512 ? " [PC:✓ • 128 Needed]" : " [Enroll Needed]");
           html += `<option value="${escapeAttr(t.deviceId)}">${escapeHtml(t.name)} (ID: ${escapeHtml(t.deviceId)})${badge}</option>`;
         });
         select.innerHTML = html;
@@ -1309,6 +1410,7 @@
 
     function resetQuickCapturedSamples() {
       quickCapturedSlots = { front: null, left: null, right: null };
+      quickCapturedImages = { front: null, left: null, right: null };
       ["quick-file-front", "quick-file-left", "quick-file-right", "quick-file-kiosk1"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp) inp.value = "";
@@ -1336,16 +1438,18 @@
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
+      quickCapturedImages[angleKey] = null;
       updateQuickAngleBadges();
       setQuickEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
 
       try {
-        const descriptor = await extractFaceApiDescriptorFromLiveVideo(quickEnrollVideo);
-        if (!descriptor) {
+        const cap = await extractFaceApiDescriptorFromLiveVideo(quickEnrollVideo);
+        if (!cap) {
           setQuickEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
           return;
         }
-        quickCapturedSlots[angleKey] = descriptor;
+        quickCapturedSlots[angleKey] = cap.descriptor;
+        quickCapturedImages[angleKey] = cap.imageDataUrl;
         updateQuickAngleBadges();
         setQuickEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
       } catch (err) {
@@ -1358,6 +1462,7 @@
       if (!file) return;
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       quickCapturedSlots[angleKey] = null;
+      quickCapturedImages[angleKey] = null;
       updateQuickAngleBadges();
 
       try {
@@ -1365,6 +1470,7 @@
           setQuickEnrollStatusText(`Preparing ${photoLabel}...`, "neutral");
           const b64 = await compressMobilePhotoToBase64(file);
           quickCapturedSlots[angleKey] = b64;
+          quickCapturedImages[angleKey] = b64;
           updateQuickAngleBadges();
           setQuickEnrollStatusText(`${photoLabel} ready!`, "success");
         } else {
@@ -1376,6 +1482,7 @@
             return;
           }
           quickCapturedSlots[angleKey] = descriptor;
+          quickCapturedImages[angleKey] = dataUrl;
           updateQuickAngleBadges();
           setQuickEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
@@ -1384,7 +1491,7 @@
       }
     }
 
-    function saveQuickThreeFaceSamples() {
+    async function saveQuickThreeFaceSamples() {
       const teacherId = document.getElementById("quick-enroll-teacher-select").value;
       if (!teacherId) { setQuickEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [quickCapturedSlots.front, quickCapturedSlots.left, quickCapturedSlots.right];
@@ -1394,49 +1501,68 @@
       }
 
       if (isMobileDevice()) {
-        setQuickEnrollStatusText("Uploading 3 photos to Google Sheet...", "neutral");
-        fetch(WEB_APP_URL, {
-          method: "POST",
-          keepalive: true,
-          body: JSON.stringify({
-            action: "uploadPendingFace",
-            userId: teacherId,
-            teacherName: getTeacherNameById(teacherId),
-            frontImg: quickCapturedSlots.front,
-            leftImg: quickCapturedSlots.left,
-            rightImg: quickCapturedSlots.right
-          })
-        })
-        .then(res => res.json())
-        .then(data => {
+        setQuickEnrollStatusText("Uploading 3 photos to Google Sheet (128+512 queue)...", "neutral");
+        try {
+          const res = await fetch(WEB_APP_URL, {
+            method: "POST",
+            keepalive: true,
+            body: JSON.stringify({
+              action: "uploadPendingFace",
+              userId: teacherId,
+              teacherName: getTeacherNameById(teacherId),
+              frontImg: quickCapturedSlots.front,
+              leftImg: quickCapturedSlots.left,
+              rightImg: quickCapturedSlots.right,
+              status128: "PENDING"
+            })
+          });
+          const data = await res.json();
           if (data && data.status === "SUCCESS") {
             resetQuickCapturedSamples();
-            setQuickEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर 'Process Photos' दबाएँ।", "success");
+            setQuickEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर Python व 'Process Photos' से 128+512 दोनों बनेंगे।", "success");
           } else {
             setQuickEnrollStatusText((data && data.message) || "Upload failed.", "error");
           }
-        })
-        .catch(err => setQuickEnrollStatusText("Network error: " + err.message, "error"));
+        } catch (err) {
+          setQuickEnrollStatusText("Network error: " + err.message, "error");
+        }
         return;
       }
 
-      setQuickEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
-      fetch(WEB_APP_URL, {
-        method: "POST",
-        keepalive: true,
-        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
-      })
-      .then(res => res.json())
-      .then(data => {
+      setQuickEnrollStatusText("Saving 128-pt & queueing 512-pt photos...", "neutral");
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: "POST",
+          keepalive: true,
+          body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
+        });
+        const data = await res.json();
         if (data && data.status === "SUCCESS") {
+          const imgs = [quickCapturedImages.front, quickCapturedImages.left, quickCapturedImages.right];
+          if (imgs.every(im => typeof im === "string" && im.startsWith("data:image/"))) {
+            await fetch(WEB_APP_URL, {
+              method: "POST",
+              keepalive: true,
+              body: JSON.stringify({
+                action: "uploadPendingFace",
+                userId: teacherId,
+                teacherName: getTeacherNameById(teacherId),
+                frontImg: imgs[0],
+                leftImg: imgs[1],
+                rightImg: imgs[2],
+                status128: "DONE"
+              })
+            }).catch(() => {});
+          }
           resetQuickCapturedSamples();
-          setQuickEnrollStatusText(data.message || "Saved! All 3 photos saved successfully.", "success");
+          setQuickEnrollStatusText("Saved! 128-pt ready & photos queued for Python 512-pt auto-sync.", "success");
           fetchConfigAndTeachers(false);
         } else {
           setQuickEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
         }
-      })
-      .catch(err => setQuickEnrollStatusText("Not saved — network error: " + err.message, "error"));
+      } catch (err) {
+        setQuickEnrollStatusText("Not saved — network error: " + err.message, "error");
+      }
     }
 
     function getPersistedLastPunch(deviceId) {
@@ -1802,7 +1928,10 @@
       });
     }
 
-    function syncSheetNow() { fetchConfigAndTeachers(true); }
+    function syncSheetNow() {
+      flushOfflineQueue();
+      fetchConfigAndTeachers(true);
+    }
 
     function getPunchDelayMs() {
       const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
@@ -1892,6 +2021,7 @@
 
     function resetCapturedSamples() {
       capturedSlots = { front: null, left: null, right: null };
+      capturedImages = { front: null, left: null, right: null };
       ["file-front", "file-left", "file-right", "admin-file-kiosk1"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp) inp.value = "";
@@ -1919,16 +2049,18 @@
 
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
+      capturedImages[angleKey] = null;
       updateAngleBadges();
       setEnrollStatusText(`Capturing ${photoLabel} from webcam...`, "neutral");
 
       try {
-        const descriptor = await extractFaceApiDescriptorFromLiveVideo(adminEnrollVideo);
-        if (!descriptor) {
+        const cap = await extractFaceApiDescriptorFromLiveVideo(adminEnrollVideo);
+        if (!cap) {
           setEnrollStatusText(`${photoLabel}: चेहरा साफ़ नहीं दिखा — कैमरे के सामने सीधा देखें और दोबारा क्लिक करें।`, "error");
           return;
         }
-        capturedSlots[angleKey] = descriptor;
+        capturedSlots[angleKey] = cap.descriptor;
+        capturedImages[angleKey] = cap.imageDataUrl;
         updateAngleBadges();
         setEnrollStatusText(`${photoLabel} captured from webcam!`, "success");
       } catch (err) {
@@ -1941,6 +2073,7 @@
       if (!file) return;
       const photoLabel = { front: "Front Photo", left: "Left Photo", right: "Right Photo" }[angleKey] || angleKey;
       capturedSlots[angleKey] = null;
+      capturedImages[angleKey] = null;
       updateAngleBadges();
 
       try {
@@ -1948,6 +2081,7 @@
           setEnrollStatusText(`Preparing ${photoLabel}...`, "neutral");
           const b64 = await compressMobilePhotoToBase64(file);
           capturedSlots[angleKey] = b64;
+          capturedImages[angleKey] = b64;
           updateAngleBadges();
           setEnrollStatusText(`${photoLabel} ready!`, "success");
         } else {
@@ -1959,6 +2093,7 @@
             return;
           }
           capturedSlots[angleKey] = descriptor;
+          capturedImages[angleKey] = dataUrl;
           updateAngleBadges();
           setEnrollStatusText(`${photoLabel} processed successfully!`, "success");
         }
@@ -2191,6 +2326,8 @@
       setStatus("Refreshing camera & sheet...", "neutral", 0, false);
       updateModeLabels();
       updateCountdownClock();
+      updateOfflineQueueBadge();
+      flushOfflineQueue();
       startCamera();
       fetchConfigAndTeachers(true);
     }
@@ -2347,6 +2484,7 @@
           registeredTeachers = data.teachers || [];
           rebuildPreparedTeachers();
           pendingMobileCount = parseInt(data.pendingMobileCount || "0", 10) || 0;
+          pendingPcCount = parseInt(data.pendingPcCount || "0", 10) || 0;
           updatePendingMobileUi();
           if (data.attendanceMode) attendanceMode = data.attendanceMode;
           if (data.schoolLat !== undefined && !isNaN(parseFloat(data.schoolLat))) schoolLat = parseFloat(data.schoolLat);
@@ -2391,7 +2529,7 @@
       .catch(err => alert("Network error: " + err.message));
     }
 
-    function saveAllThreeFaceSamples() {
+    async function saveAllThreeFaceSamples() {
       const teacherId = document.getElementById("enroll-teacher-select").value;
       if (!teacherId) { setEnrollStatusText("Please select a teacher first.", "error"); return; }
       const samples = [capturedSlots.front, capturedSlots.left, capturedSlots.right];
@@ -2401,49 +2539,68 @@
       }
 
       if (isMobileDevice()) {
-        setEnrollStatusText("Uploading 3 photos to Google Sheet...", "neutral");
-        fetch(WEB_APP_URL, {
-          method: "POST",
-          keepalive: true,
-          body: JSON.stringify({
-            action: "uploadPendingFace",
-            userId: teacherId,
-            teacherName: getTeacherNameById(teacherId),
-            frontImg: capturedSlots.front,
-            leftImg: capturedSlots.left,
-            rightImg: capturedSlots.right
-          })
-        })
-        .then(res => res.json())
-        .then(data => {
+        setEnrollStatusText("Uploading 3 photos to Google Sheet (128+512 queue)...", "neutral");
+        try {
+          const res = await fetch(WEB_APP_URL, {
+            method: "POST",
+            keepalive: true,
+            body: JSON.stringify({
+              action: "uploadPendingFace",
+              userId: teacherId,
+              teacherName: getTeacherNameById(teacherId),
+              frontImg: capturedSlots.front,
+              leftImg: capturedSlots.left,
+              rightImg: capturedSlots.right,
+              status128: "PENDING"
+            })
+          });
+          const data = await res.json();
           if (data && data.status === "SUCCESS") {
             resetCapturedSamples();
-            setEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर 'Process Photos' दबाएँ।", "success");
+            setEnrollStatusText(data.message || "Uploaded! अब कंप्यूटर पर Python व 'Process Photos' से 128+512 दोनों बनेंगे।", "success");
           } else {
             setEnrollStatusText((data && data.message) || "Upload failed.", "error");
           }
-        })
-        .catch(err => setEnrollStatusText("Network error: " + err.message, "error"));
+        } catch (err) {
+          setEnrollStatusText("Network error: " + err.message, "error");
+        }
         return;
       }
 
-      setEnrollStatusText("Saving all 3 face samples to Google Sheet...", "neutral");
-      fetch(WEB_APP_URL, {
-        method: "POST",
-        keepalive: true,
-        body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
-      })
-      .then(res => res.json())
-      .then(data => {
+      setEnrollStatusText("Saving 128-pt & queueing 512-pt photos...", "neutral");
+      try {
+        const res = await fetch(WEB_APP_URL, {
+          method: "POST",
+          keepalive: true,
+          body: JSON.stringify({ action: "enrollFace", userId: teacherId, faceDescriptor: JSON.stringify(samples) })
+        });
+        const data = await res.json();
         if (data && data.status === "SUCCESS") {
+          const imgs = [capturedImages.front, capturedImages.left, capturedImages.right];
+          if (imgs.every(im => typeof im === "string" && im.startsWith("data:image/"))) {
+            await fetch(WEB_APP_URL, {
+              method: "POST",
+              keepalive: true,
+              body: JSON.stringify({
+                action: "uploadPendingFace",
+                userId: teacherId,
+                teacherName: getTeacherNameById(teacherId),
+                frontImg: imgs[0],
+                leftImg: imgs[1],
+                rightImg: imgs[2],
+                status128: "DONE"
+              })
+            }).catch(() => {});
+          }
           resetCapturedSamples();
-          setEnrollStatusText(data.message || "Saved! All 3 photos saved successfully.", "success");
+          setEnrollStatusText("Saved! 128-pt ready & photos queued for Python 512-pt auto-sync.", "success");
           fetchConfigAndTeachers(false);
         } else {
           setEnrollStatusText((data && data.message) || "Not saved — server returned error.", "error");
         }
-      })
-      .catch(err => setEnrollStatusText("Not saved — network error: " + err.message, "error"));
+      } catch (err) {
+        setEnrollStatusText("Not saved — network error: " + err.message, "error");
+      }
     }
 
     function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
@@ -2458,9 +2615,11 @@
       if (isModelLoading || isModelLoaded) return;
       isModelLoading = true;
       updateModeLabels();
+      updateOfflineQueueBadge();
       if (!isCurrentDeviceGpsBypassed()) startBackgroundGpsWatcher();
 
       fetchConfigAndTeachers(false);
+      flushOfflineQueue();
 
       try {
         loadingBox.innerText = "Loading Instant Hybrid AI Models...";
@@ -2530,7 +2689,6 @@
         ssdConfirmStreak.missCount = 0;
         ssdConfirmStreak.lastSeenAt = checkTs;
 
-        // Punch immediately on 1st pass for clear matches (<= 0.45), or 2nd pass for borderline
         const neededPasses = best.minDist <= instantDistLimit ? 1 : 2;
         if (ssdConfirmStreak.count >= neededPasses) {
           const confirmedTeacher = best.teacher;
@@ -2547,7 +2705,6 @@
         }
       }
 
-      // 1-frame grace if we were already verifying a borderline match so slight blur doesn't drop it
       if (ssdConfirmStreak.deviceId && ssdConfirmStreak.missCount < 1 && (Date.now() - ssdConfirmStreak.lastSeenAt) <= 2000) {
         ssdConfirmStreak.missCount += 1;
         nextSsdAllowedAt = 0;
@@ -2589,7 +2746,6 @@
       try {
         const ratio = video.videoHeight / video.videoWidth;
 
-        // ==================== MOBILE FAST SINGLE-PASS PATH ====================
         if (mobile) {
           const mW = 256;
           const mH = Math.max(144, Math.round(mW * ratio));
@@ -2625,8 +2781,6 @@
           return;
         }
 
-        // ==================== DESKTOP PC 2-STAGE HYBRID PATH ====================
-        // Stage 1: Ultra-light TinyFaceDetector scout (224px -> ~12ms, 30 FPS smooth video)
         const scoutW = 224;
         const scoutH = Math.max(126, Math.round(scoutW * ratio));
         if (scoutCanvas.width !== scoutW || scoutCanvas.height !== scoutH) {
@@ -2662,7 +2816,6 @@
           return;
         }
 
-        // Stage 2: High-accuracy SSD MobileNet v1 (416px)
         const ssdW = 416;
         const ssdH = Math.max(234, Math.round(ssdW * ratio));
         if (ssdCanvas.width !== ssdW || ssdCanvas.height !== ssdH) {
@@ -2760,21 +2913,23 @@
       globalScanPauseUntil = punchStartTs + GLOBAL_POST_PUNCH_PAUSE_MS;
 
       const localTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const payload = {
+        userId: teacher.deviceId,
+        teacherName: teacher.name,
+        punchMode: isMobileDevice() ? "Mobile Face" : "Web Face",
+        clientMode: getClientMode(),
+        deviceToken: getDeviceToken(),
+        isTempUniversal: isTempUniversalActive(),
+        timestamp: new Date().toISOString()
+      };
+
       setStatus(`<b>${escapeHtml(teacher.name)}</b> — Marked at ${escapeHtml(localTime)}`, "success", STATUS_RESET_AFTER_MS, true);
       speakFullNameSmoothly(teacher.name, punchCycleId);
 
       fetch(WEB_APP_URL, {
         method: "POST",
         keepalive: true,
-        body: JSON.stringify({
-          userId: teacher.deviceId,
-          teacherName: teacher.name,
-          punchMode: isMobileDevice() ? "Mobile Face" : "Web Face",
-          clientMode: getClientMode(),
-          deviceToken: getDeviceToken(),
-          isTempUniversal: isTempUniversalActive(),
-          timestamp: new Date().toISOString()
-        })
+        body: JSON.stringify(payload)
       })
       .then(res => res.json())
       .then(data => {
@@ -2785,7 +2940,10 @@
           setStatus(`<b>${escapeHtml(teacher.name)}</b> — ${escapeHtml(data.message)}`, "warn", STATUS_RESET_AFTER_MS, true);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        enqueueOfflinePunch(payload);
+        setStatus(`<b>${escapeHtml(teacher.name)}</b> — Saved Offline (${escapeHtml(localTime)})`, "warn", STATUS_RESET_AFTER_MS, true);
+      })
       .finally(() => {
         isPunchInFlight[teacher.deviceId] = false;
         setPersistedLastPunch(teacher.deviceId, Date.now());
@@ -2807,22 +2965,28 @@
 
     setInterval(() => updateCountdownClock(), 1000);
     setInterval(() => { updateModeLabels(); updateAdminTempPinDisplay(); }, 30000);
+    setInterval(() => flushOfflineQueue(), 20000);
     setInterval(() => { if (isModelLoaded && !isScanBusy && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false); }, AUTO_SYNC_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && isModelLoaded && !isSyncing && !isProcessingPending) {
         updateModeLabels();
         updateCountdownClock();
+        flushOfflineQueue();
         fetchConfigAndTeachers(false);
       }
     });
 
-    window.addEventListener("online", () => { if (isModelLoaded && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false); });
+    window.addEventListener("online", () => {
+      flushOfflineQueue();
+      if (isModelLoaded && !isSyncing && !isProcessingPending) fetchConfigAndTeachers(false);
+    });
 
     const canStartKioskHere = fitSlimWindowIfPopup();
     setPopupNameStrip("● Instant Live Scan — Ready", "neutral");
     getDeviceToken();
     updateCountdownClock();
+    updateOfflineQueueBadge();
     applyEnrollmentDeviceUI();
     if (canStartKioskHere) loadModels();
   </script>
