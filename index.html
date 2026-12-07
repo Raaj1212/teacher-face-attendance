@@ -2012,4 +2012,43 @@
       if (inp && document.activeElement !== inp) inp.value = isNaN(sec) ? DEFAULT_DELAY_SECONDS : sec;
     }
 
-    function togglePunchDelayCheckbox(i
+    function togglePunchDelayCheckbox(isChecked) {
+      const statusEl = document.getElementById("punch-delay-status");
+      const inp = document.getElementById("punch-delay-input");
+      if (!isChecked) {
+        localStorage.setItem("bps_punch_delay_enabled", "false");
+        localStorage.setItem("bps_punch_delay_seconds", "0");
+        if (inp) inp.value = "0";
+        if (statusEl) { statusEl.className = "text-[11px] text-amber-300 mt-1.5"; statusEl.innerText = "Delay बंद (0s)"; }
+      } else {
+        let val = parseFloat(inp ? inp.value : DEFAULT_DELAY_SECONDS);
+        if (isNaN(val) || val <= 0) { val = DEFAULT_DELAY_SECONDS; if (inp) inp.value = String(val); }
+        localStorage.setItem("bps_punch_delay_enabled", "true");
+        localStorage.setItem("bps_punch_delay_seconds", String(val));
+        if (statusEl) { statusEl.className = "text-[11px] text-emerald-300 mt-1.5"; statusEl.innerText = `Delay ${val}s पर चालू है।`; }
+      }
+    }
+
+    function savePunchDelaySetting() {
+      const inp = document.getElementById("punch-delay-input");
+      const cb = document.getElementById("punch-delay-enabled");
+      const statusEl = document.getElementById("punch-delay-status");
+      const val = parseFloat(inp.value);
+      if (isNaN(val) || val < 0 || val > 3600) {
+        statusEl.className = "text-[11px] text-red-400 mt-1.5";
+        statusEl.innerText = "कृपया 0–3600 के बीच सही संख्या डालें।";
+        return;
+      }
+      localStorage.setItem("bps_punch_delay_seconds", String(val));
+      localStorage.setItem("bps_punch_delay_enabled", val === 0 ? "false" : "true");
+      if (cb) cb.checked = val > 0;
+      statusEl.className = "text-[11px] text-emerald-300 mt-1.5";
+      statusEl.innerText = val === 0 ? "Delay बंद है (0s)।" : `Same-Teacher Delay ${val} सेकंड पर सेव हो गया!`;
+    }
+
+    function enforceVideoMirror(videoEl, isFront) {
+      if (videoEl) videoEl.style.transform = "scaleX(1)"; /* mirror OFF: image is always natural */
+    }
+
+    function setEnrollStatusText(msg, tone) {
+      const el = do
