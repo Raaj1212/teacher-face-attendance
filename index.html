@@ -218,6 +218,16 @@
       transition: opacity 0.35s ease;
     }
     .cam-flash.on { opacity: 0.85; transition: none; }
+    .cam-help {
+      position: absolute; inset: 0; z-index: 25; display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px; padding: 18px; text-align: center;
+      background: rgba(2, 6, 23, 0.9); color: #e0f2fe; font-size: 13px; line-height: 1.5;
+    }
+    .cam-help.show { display: flex; }
+    .cam-help button {
+      background: #0284c7; color: #fff; font-weight: 700; font-size: 14px;
+      padding: 10px 18px; border-radius: 12px; border: 1px solid #7dd3fc;
+    }
     body.popup-mode .cam-tools, body.popup-mode .cam-grid,
     body.popup-mode .cam-guide, body.popup-mode .cam-flash { display: none !important; }
   </style>
@@ -291,6 +301,10 @@
       ></div>
 
       <!-- New camera tools -->
+      <div id="cam-help" class="cam-help">
+        <div id="cam-help-text">कैमरा चालू नहीं हुआ।</div>
+        <button type="button" onclick="camManualStart()">📷 कैमरा चालू करें</button>
+      </div>
       <div id="cam-grid" class="cam-grid"></div>
       <div id="cam-guide" class="cam-guide"></div>
       <div class="cam-tools">
@@ -1998,18 +2012,4 @@
     function getPunchDelayMs() {
       const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
       if (!enabled) return 0;
-      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
-      return (isNaN(sec) || sec <= 0) ? 0 : Math.round(sec * 1000);
-    }
-
-    function loadPunchDelayUI() {
-      const enabled = localStorage.getItem("bps_punch_delay_enabled") !== "false";
-      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds") || String(DEFAULT_DELAY_SECONDS));
-      const cb = document.getElementById("punch-delay-enabled");
-      const inp = document.getElementById("punch-delay-input");
-      if (cb) cb.checked = enabled && sec !== 0;
-      if (inp && document.activeElement !== inp) inp.value = isNaN(sec) ? DEFAULT_DELAY_SECONDS : sec;
-    }
-
-    function togglePunchDelayCheckbox(isChecked) {
-      const statusEl = document.get
+      const sec = parseFloat(localStorage.getItem("bps_punch_delay_seconds")
